@@ -111,8 +111,12 @@ export interface ShortestPaths {
   prevNode: Int32Array
 }
 
-/** Dijkstra from one node over the whole graph. Edge weights are segment lengths. */
-export function dijkstra(g: RoutingGraph, source: number): ShortestPaths {
+/**
+ * Dijkstra from one node. Edge weights are segment lengths.
+ * With `visit`, each node is reported as it is settled (in order of distance); returning true stops
+ * the search there. Distances of nodes not yet settled are then upper bounds, not final.
+ */
+export function dijkstra(g: RoutingGraph, source: number, visit?: (node: number, dist: number) => boolean): ShortestPaths {
   const n = g.nodeIds.length
   const dist = new Float64Array(n).fill(Infinity)
   const prevEdge = new Int32Array(n).fill(-1)
@@ -123,6 +127,7 @@ export function dijkstra(g: RoutingGraph, source: number): ShortestPaths {
   while (heap.size) {
     const [d, u] = heap.pop()
     if (d > dist[u]) continue
+    if (visit && visit(u, d)) break
     for (let k = g.offsets[u]; k < g.offsets[u + 1]; k++) {
       const v = g.edgeTo[k]
       const nd = d + g.edgeLen[k]

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { ReactNode } from 'react'
 import { CloudSnow, Pause, Play, RotateCcw, RefreshCw, Wind } from 'lucide-react'
 import { SERVICE_AREAS } from '../../data/serviceAreas'
@@ -72,7 +73,7 @@ function WeatherReadout({ weather, simulated, onRetry }: { weather: WeatherLoadS
   return <span className="whitespace-nowrap text-sm text-white/60">Loading forecast…</span>
 }
 
-export function TopBar(props: TopBarProps) {
+function TopBarInner(props: TopBarProps) {
   const { serviceAreaId, onServiceAreaChange, simulationStatus, weather, simulatedWeather, onRetryWeather } = props
   const { clockMin, speed, onStart, onPause, onResume, onReset, onSpeedChange, account } = props
   const canRun = simulationStatus !== 'no_plan'
@@ -159,3 +160,5 @@ export function TopBar(props: TopBarProps) {
     </header>
   )
 }
+
+export const TopBar = memo(TopBarInner)

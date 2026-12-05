@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { SERVICE_AREAS } from '../../data/serviceAreas'
 import type { Dispatch } from 'react'
 import { CollapsedRail, PanelToggle } from '../common/PanelToggle'
@@ -28,7 +29,7 @@ interface ConfigurationPanelProps {
   onServiceAreaChange?: (id: string) => void
 }
 
-export function ConfigurationPanel({
+function ConfigurationPanelInner({
   config,
   dispatch,
   placingDepot,
@@ -45,7 +46,10 @@ export function ConfigurationPanel({
   if (collapsed && !fill) return <CollapsedRail side="left" label="Operation setup" onToggle={onToggleCollapsed} />
   const available = config.plows.filter((p) => p.available).length
   return (
-    <aside aria-label="Operation setup" className={fill ? 'flex min-h-0 w-full flex-1 flex-col bg-white' : 'flex w-[272px] shrink-0 flex-col border-r border-ice bg-white xl:w-[300px]'}>
+    <aside
+      aria-label="Operation setup"
+      className={fill ? 'flex min-h-0 w-full flex-1 flex-col bg-white' : 'flex w-[272px] shrink-0 flex-col border-r border-ice bg-white xl:w-[300px]'}
+    >
       <div className="flex items-center justify-between border-b border-ice py-2.5 pl-4 pr-2">
         <h1 className="text-[15px] font-semibold">Operation setup</h1>
         {fill ? null : <PanelToggle side="left" collapsed={false} label="Operation setup" onToggle={onToggleCollapsed} />}
@@ -73,13 +77,15 @@ export function ConfigurationPanel({
           </div>
         ) : null}
         <fieldset disabled={readOnly} className="contents">
-        <FleetSetup plowCount={config.plows.length} availableCount={available} dispatch={dispatch} />
-        <DepotSetup depots={config.depots} placing={placingDepot} onTogglePlacing={onTogglePlacingDepot} dispatch={dispatch} />
-        <PriorityWeights weights={config.weights} weatherInfluence={config.weatherInfluence} dispatch={dispatch} />
-        <SimulatedWeatherControls value={config.simulatedWeather} forecastFailed={forecastFailed} dispatch={dispatch} />
-        <SpecialInstructions instructions={config.instructions} roads={roads} roadSource={roadSource} dispatch={dispatch} />
+          <FleetSetup plowCount={config.plows.length} availableCount={available} dispatch={dispatch} />
+          <DepotSetup depots={config.depots} placing={placingDepot} onTogglePlacing={onTogglePlacingDepot} dispatch={dispatch} />
+          <PriorityWeights weights={config.weights} weatherInfluence={config.weatherInfluence} dispatch={dispatch} />
+          <SimulatedWeatherControls value={config.simulatedWeather} forecastFailed={forecastFailed} dispatch={dispatch} />
+          <SpecialInstructions instructions={config.instructions} roads={roads} roadSource={roadSource} dispatch={dispatch} />
         </fieldset>
       </div>
     </aside>
   )
 }
+
+export const ConfigurationPanel = memo(ConfigurationPanelInner)

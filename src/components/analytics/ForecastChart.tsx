@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { WeatherSample } from '../../types/weather'
 
@@ -6,7 +7,7 @@ function hourLabel(time: string): string {
 }
 
 /** Hourly snowfall for the next 24 hours, straight from the Open-Meteo response. */
-export function ForecastChart({ hourly }: { hourly: WeatherSample[] }) {
+function ForecastChartInner({ hourly }: { hourly: WeatherSample[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={hourly} margin={{ top: 4, right: 4, bottom: 0, left: -24 }}>
@@ -23,3 +24,5 @@ export function ForecastChart({ hourly }: { hourly: WeatherSample[] }) {
     </ResponsiveContainer>
   )
 }
+
+export const ForecastChart = memo(ForecastChartInner)

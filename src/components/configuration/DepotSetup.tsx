@@ -18,9 +18,9 @@ export function DepotSetup({ depots, placing, onTogglePlacing, dispatch }: Depot
       <ul className="space-y-1.5">
         {depots.map((d) => (
           <li key={d.id} className="flex items-center gap-2 text-sm">
-            <span className="flex-1">
-              {d.name}
-              <span className="ml-2 text-xs tabular-nums text-steel">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{d.name}</span>
+              <span className="block whitespace-nowrap text-xs tabular-nums text-steel">
                 {d.position[1].toFixed(4)}, {d.position[0].toFixed(4)}
               </span>
             </span>
@@ -49,9 +49,7 @@ export function DepotSetup({ depots, placing, onTogglePlacing, dispatch }: Depot
         <MapPin className="h-4 w-4" aria-hidden="true" />
         {placing ? 'Cancel placing' : 'Place depot on map'}
       </button>
-      {depots.some((d) => d.isSample) ? (
-        <p className="mt-2 text-xs text-slate">The sample depot sits at the zone centre. Your first placed depot replaces it.</p>
-      ) : null}
+      {depots.some((d) => d.isSample) ? <p className="mt-2 text-xs text-slate">Your first placed depot replaces the sample.</p> : null}
     </Section>
   )
 }

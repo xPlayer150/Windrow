@@ -30,7 +30,6 @@ export function FleetSetup({ plowCount, availableCount, dispatch }: { plowCount:
         </button>
         <span className="text-sm text-slate">snowplows</span>
       </div>
-      <p className="mt-2 text-xs text-slate">Set each plow's availability in the fleet panel on the right.</p>
     </Section>
   )
 }

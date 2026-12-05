@@ -1,4 +1,5 @@
-import { useDeferredValue, useMemo } from 'react'
+import { useMemo } from 'react'
+import { useDebouncedValue } from './useDebouncedValue'
 import { BASELINE_PLAN_PARAMS, planRoutes } from '../algorithms/assignment/greedy'
 import type { ScoringResult } from '../algorithms/priority/score'
 import type { RoadNetwork } from '../types/geo'
@@ -21,8 +22,11 @@ export const plannedSnowRate = (config: OperationConfig) => (config.simulatedWea
 
 /**
  * Rebuilds the clearing plan whenever priorities, plows, depots or closures change.
- * Inputs are deferred so typing and slider drags stay responsive while it runs.
+ * Inputs are debounced: dragging a slider or clicking +/- several times rebuilds the plan once,
+ * a quarter second after the last change, instead of on every step.
  */
+const PLAN_DEBOUNCE_MS = 250
+
 export function usePlan(
   network: RoadNetwork | null,
   scoring: ScoringResult | null,
@@ -30,11 +34,11 @@ export function usePlan(
   closedNames: string[],
   strategy: ClearingPlan['strategy'] = 'windrow',
 ): ClearingPlan | null {
-  const deferredScoring = useDeferredValue(scoring)
-  const configPlows = useDeferredValue(config.plows)
+  const deferredScoring = useDebouncedValue(scoring, PLAN_DEBOUNCE_MS)
+  const configPlows = useDebouncedValue(config.plows, PLAN_DEBOUNCE_MS)
   const snowRate = plannedSnowRate(config)
   const plows = useMemo(() => adjustPlowsForSnow(configPlows, snowRate), [configPlows, snowRate])
-  const depots = useDeferredValue(config.depots)
+  const depots = useDebouncedValue(config.depots, PLAN_DEBOUNCE_MS)
   const closedKey = [...new Set(closedNames)].sort().join('|')
 
   return useMemo(() => {

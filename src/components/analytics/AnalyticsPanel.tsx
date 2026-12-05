@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useState, memo } from 'react'
 import type { WeatherLoadState } from '../../types/weather'
 import type { ClearingPlan } from '../../types/plan'
 import { formatDuration, formatKm, formatPct, formatSimClock } from '../../utils/format'
@@ -31,31 +31,31 @@ const PANES: [Pane, string][] = [
   ['savings', 'Cost savings'],
 ]
 
-export function AnalyticsPanel({ weather, simulatedWeather, plan, baselinePlan, simulation, collapsed, onToggleCollapsed, fill = false }: AnalyticsPanelProps) {
+function AnalyticsPanelInner({ weather, simulatedWeather, plan, baselinePlan, simulation, collapsed, onToggleCollapsed, fill = false }: AnalyticsPanelProps) {
   const [pane, setPane] = useState<Pane>('metrics')
   const t = plan && plan.routes.length ? plan.totals : null
   const sim = simulation
   const metrics: [string, string, string?][] =
     sim && t
       ? [
-          ['Segments cleared', `${sim.clearedCount.toLocaleString()} of ${sim.totalAssigned.toLocaleString()}`, 'Simulated progress'],
-          ['Road cleared', `${formatKm(sim.clearedLengthM)} of ${formatKm(sim.totalAssignedLengthM)}`],
+          ['Cleared', `${sim.clearedCount.toLocaleString()} of ${sim.totalAssigned.toLocaleString()}`, 'Simulated progress'],
+          ['Road cleared', `${(sim.clearedLengthM / 1000).toFixed(1)} of ${formatKm(sim.totalAssignedLengthM)}`],
           ['Simulated time', formatSimClock(sim.clockMin), 'Minutes since Start in the simulation, not real time'],
           [
-            'Est. time to clear all',
-            sim.clockMin >= sim.clearingDoneMin ? 'All cleared' : `${formatDuration(sim.clearingDoneMin - sim.clockMin)} left`,
+            'Time left',
+            sim.clockMin >= sim.clearingDoneMin ? 'All cleared' : formatDuration(sim.clearingDoneMin - sim.clockMin),
             `Planned finish at ${formatSimClock(sim.clearingDoneMin)}`,
           ],
           ['Fleet utilization', formatPct(t.utilization), 'Clearing time over total plow time (planned)'],
         ]
       : [
-          ['Segments assigned', t ? `${t.assignedSegments.toLocaleString()} of ${t.requiredSegments.toLocaleString()}` : '—'],
+          ['Assigned', t ? `${t.assignedSegments.toLocaleString()} of ${t.requiredSegments.toLocaleString()}` : '—'],
           [
             'Distance travelled',
             t ? formatKm(t.serviceDistanceM + t.deadheadDistanceM) : '—',
             t ? `${formatKm(t.deadheadDistanceM)} of it travel only` : undefined,
           ],
-          ['Est. time to clear all', t ? formatDuration(t.completionMin) : '—'],
+          ['Time to clear', t ? formatDuration(t.completionMin) : '—', 'Planned, from the start of the operation'],
           ['Priority coverage', t ? formatPct(t.priorityCoverage) : '—', 'Share of total priority that is assigned'],
           ['Fleet utilization', t ? formatPct(t.utilization) : '—', 'Clearing time over total plow time'],
         ]
@@ -121,9 +121,9 @@ export function AnalyticsPanel({ weather, simulatedWeather, plan, baselinePlan, 
           ) : null}
           <dl className="space-y-1.5">
             {metrics.map(([label, value, hint]) => (
-              <div key={label} className="flex items-center justify-between text-sm" title={hint}>
-                <dt className="text-slate">{label}</dt>
-                <dd className={`tabular-nums ${t ? 'font-medium text-navy' : 'text-steel'}`}>{value}</dd>
+              <div key={label} className="flex items-baseline justify-between gap-3 text-sm" title={hint}>
+                <dt className="min-w-0 truncate text-slate">{label}</dt>
+                <dd className={`shrink-0 whitespace-nowrap tabular-nums ${t ? 'font-medium text-navy' : 'text-steel'}`}>{value}</dd>
               </div>
             ))}
           </dl>
@@ -152,3 +152,5 @@ export function AnalyticsPanel({ weather, simulatedWeather, plan, baselinePlan, 
     </section>
   )
 }
+
+export const AnalyticsPanel = memo(AnalyticsPanelInner)

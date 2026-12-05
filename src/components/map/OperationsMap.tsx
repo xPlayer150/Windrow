@@ -115,7 +115,9 @@ const RoadLayer = memo(function RoadLayer({ network, priorities, groups, onSelec
       onEachFeature={(f, layer) => {
         const p = f.properties as SegmentProps
         const tier = priorities?.get(p.id)?.tier
-        layer.bindTooltip(`${p.name ?? 'Unnamed road'} · ${p.roadClass}${p.required ? (tier ? ` · ${tier}` : '') : ' · not plowed by the City'}`, { sticky: true })
+        layer.bindTooltip(`${p.name ?? 'Unnamed road'} · ${p.roadClass}${p.required ? (tier ? ` · ${tier}` : '') : ' · not plowed by the City'}`, {
+          sticky: true,
+        })
         layer.on('click', () => onSelect(p.id))
       }}
     />
@@ -151,7 +153,93 @@ const ClosedRoadLayer = memo(function ClosedRoadLayer({ lines }: { lines: Street
   )
 })
 
-const ALL_VISIBLE: Record<OverlayId, boolean> = { serviceArea: true, roads: true, closedRoads: true, depots: true, vehicles: true, busStops: true, facilities: true }
+// Road network and transit stops start hidden; turn them on from Map layers.
+const DEFAULT_VISIBLE: Record<OverlayId, boolean> = {
+  serviceArea: true,
+  roads: false,
+  closedRoads: true,
+  depots: true,
+  vehicles: true,
+  busStops: false,
+  facilities: true,
+}
+
+// Static map layers are memoized so a simulation tick (10 per second) doesn't rebuild hundreds of markers.
+const FacilityLayer = memo(function FacilityLayer({ facilities }: { facilities: Facility[] }) {
+  return (
+    <>
+      {facilities.map((f) => (
+        <Marker key={f.id} position={[f.position[1], f.position[0]]} icon={FACILITY_ICONS[f.kind]}>
+          <Tooltip>{f.name}</Tooltip>
+        </Marker>
+      ))}
+    </>
+  )
+})
+
+const DepotLayer = memo(function DepotLayer({ depots }: { depots: Depot[] }) {
+  return (
+    <>
+      {depots.map((d) => (
+        <Marker key={d.id} position={[d.position[1], d.position[0]]} icon={d.isSample ? sampleDepotIcon : depotIcon}>
+          <Popup>
+            <strong>{d.name}</strong>
+            <br />
+            {d.isSample ? 'Sample location. Place a real depot from the configuration panel.' : 'Coordinator-placed depot'}
+          </Popup>
+        </Marker>
+      ))}
+    </>
+  )
+})
+
+const BusStopLayer = memo(function BusStopLayer({ stops }: { stops: BusStop[] }) {
+  return (
+    <>
+      {stops.map((s) => (
+        <CircleMarker
+          key={s.id}
+          center={[s.position[1], s.position[0]]}
+          radius={3}
+          pathOptions={{ color: MAP_COLORS.busStop, weight: 1, fillOpacity: s.accessible === false ? 0.25 : 0.8 }}
+        >
+          <Tooltip>
+            <strong>{s.name}</strong>
+            {s.code ? ` · stop ${s.code}` : ''}
+            <br />
+            {s.routeIds.length ? `Routes ${s.routeIds.join(', ')}` : 'Routes unknown'}
+            {s.tripsPerDay !== null ? ` · ${s.tripsPerDay} departures/day` : ''}
+            <br />
+            {s.accessible === null ? 'Accessibility unknown' : s.accessible ? 'Accessible' : 'Not accessible'}
+            {s.hasShelter === null ? '' : s.hasShelter ? ` · shelter${s.shelterType ? ` (${s.shelterType})` : ''}` : ' · no shelter'}
+            <br />
+            <span style={{ color: '#8a97a8' }}>MiWay {s.source === 'merged' ? 'GTFS + asset layer' : s.source === 'asset' ? 'asset layer' : 'GTFS'}</span>
+          </Tooltip>
+        </CircleMarker>
+      ))}
+    </>
+  )
+})
+
+const PriorityAreaLayer = memo(function PriorityAreaLayer({ areas }: { areas: NonNullable<OperationsMapProps['priorityAreas']> }) {
+  return (
+    <>
+      {areas.map((a) => (
+        <Circle
+          key={a.id}
+          center={[a.center[1], a.center[0]]}
+          radius={a.radiusM}
+          interactive={false}
+          pathOptions={{ color: PRIORITY_COLORS.critical, weight: 2, dashArray: '5 4', fillOpacity: 0.08 }}
+        >
+          <Tooltip permanent direction="top" className="!text-xs">
+            Priority: {a.label}
+          </Tooltip>
+        </Circle>
+      ))}
+    </>
+  )
+})
 
 function OperationsMapInner({
   area,
@@ -181,7 +269,7 @@ function OperationsMapInner({
 }: OperationsMapProps) {
   const boundary = useMemo(() => area.boundary.map(([lng, lat]) => [lat, lng] as [number, number]), [area])
   const [basemapId, setBasemapId] = useState<BasemapId>(DEFAULT_BASEMAP)
-  const [visible, setVisible] = useState(ALL_VISIBLE)
+  const [visible, setVisible] = useState(DEFAULT_VISIBLE)
   const toggle = useCallback((id: OverlayId) => setVisible((v) => ({ ...v, [id]: !v[id] })), [])
   const [roadGroups, setRoadGroups] = useState(ALL_ROAD_GROUPS)
   const toggleRoadGroup = useCallback((id: RoadGroup) => setRoadGroups((g) => ({ ...g, [id]: !g[id] })), [])
@@ -205,12 +293,17 @@ function OperationsMapInner({
   const shownFacilities = useMemo(() => facilities.filter((f) => facilityKinds[f.kind]), [facilities, facilityKinds])
   const basemap = BASEMAPS.find((b) => b.id === basemapId) ?? BASEMAPS[0]
 
-  const empty: Partial<Record<OverlayId, string>> = {}
-  if (!network) empty.roads = 'Not loaded'
-  if (busStops.length === 0) empty.busStops = 'No data'
-  if (facilitiesNote) empty.facilities = facilitiesNote
-  if (!plan || plan.routes.length === 0) empty.vehicles = 'No plan yet'
-  if (!closedRoads || closedRoads.features.length === 0) empty.closedRoads = 'None'
+  const noPlan = !plan || plan.routes.length === 0
+  const noClosures = !closedRoads || closedRoads.features.length === 0
+  const empty = useMemo(() => {
+    const e: Partial<Record<OverlayId, string>> = {}
+    if (!network) e.roads = 'Not loaded'
+    if (busStops.length === 0) e.busStops = 'No data'
+    if (facilitiesNote) e.facilities = facilitiesNote
+    if (noPlan) e.vehicles = 'No plan yet'
+    if (noClosures) e.closedRoads = 'None'
+    return e
+  }, [network, busStops.length, facilitiesNote, noPlan, noClosures])
 
   return (
     <div className="relative h-full w-full">
@@ -221,23 +314,13 @@ function OperationsMapInner({
         <InvalidateOnResize />
 
         {visible.serviceArea ? (
-          <Polygon
-            positions={boundary}
-            pathOptions={{ color: MAP_COLORS.serviceArea, weight: 2, dashArray: '6 4', fillOpacity: 0.03 }}
-            interactive={false}
-          />
+          <Polygon positions={boundary} pathOptions={{ color: MAP_COLORS.serviceArea, weight: 2, dashArray: '6 4', fillOpacity: 0.03 }} interactive={false} />
         ) : null}
 
         {visible.roads && network ? <RoadLayer network={network} priorities={priorities} groups={roadGroups} onSelect={onSelectSegment} /> : null}
         {network && selectedSegmentId ? <SelectedSegment network={network} id={selectedSegmentId} /> : null}
 
-        {visible.facilities
-          ? shownFacilities.map((f) => (
-              <Marker key={f.id} position={[f.position[1], f.position[0]]} icon={FACILITY_ICONS[f.kind]}>
-                <Tooltip>{f.name}</Tooltip>
-              </Marker>
-            ))
-          : null}
+        {visible.facilities ? <FacilityLayer facilities={shownFacilities} /> : null}
 
         {visible.vehicles && network && plan && view === 'routes' ? (
           <RouteLayer network={network} plan={plan} colors={plowColors} labels={plowLabels} selectedPlowId={selectedPlowId} onSelectPlow={onSelectPlow} />
@@ -257,55 +340,11 @@ function OperationsMapInner({
 
         {visible.closedRoads && closedRoads ? <ClosedRoadLayer lines={closedRoads} /> : null}
 
-        {priorityAreas.map((a) => (
-          <Circle
-            key={a.id}
-            center={[a.center[1], a.center[0]]}
-            radius={a.radiusM}
-            interactive={false}
-            pathOptions={{ color: PRIORITY_COLORS.critical, weight: 2, dashArray: '5 4', fillOpacity: 0.08 }}
-          >
-            <Tooltip permanent direction="top" className="!text-xs">
-              Priority: {a.label}
-            </Tooltip>
-          </Circle>
-        ))}
+        <PriorityAreaLayer areas={priorityAreas} />
 
-        {visible.depots
-          ? depots.map((d) => (
-              <Marker key={d.id} position={[d.position[1], d.position[0]]} icon={d.isSample ? sampleDepotIcon : depotIcon}>
-                <Popup>
-                  <strong>{d.name}</strong>
-                  <br />
-                  {d.isSample ? 'Sample location. Place a real depot from the configuration panel.' : 'Coordinator-placed depot'}
-                </Popup>
-              </Marker>
-            ))
-          : null}
+        {visible.depots ? <DepotLayer depots={depots} /> : null}
 
-        {visible.busStops
-          ? busStops.map((s) => (
-              <CircleMarker
-                key={s.id}
-                center={[s.position[1], s.position[0]]}
-                radius={3}
-                pathOptions={{ color: MAP_COLORS.busStop, weight: 1, fillOpacity: s.accessible === false ? 0.25 : 0.8 }}
-              >
-                <Tooltip>
-                  <strong>{s.name}</strong>
-                  {s.code ? ` · stop ${s.code}` : ''}
-                  <br />
-                  {s.routeIds.length ? `Routes ${s.routeIds.join(', ')}` : 'Routes unknown'}
-                  {s.tripsPerDay !== null ? ` · ${s.tripsPerDay} departures/day` : ''}
-                  <br />
-                  {s.accessible === null ? 'Accessibility unknown' : s.accessible ? 'Accessible' : 'Not accessible'}
-                  {s.hasShelter === null ? '' : s.hasShelter ? ` · shelter${s.shelterType ? ` (${s.shelterType})` : ''}` : ' · no shelter'}
-                  <br />
-                  <span style={{ color: '#8a97a8' }}>MiWay {s.source === 'merged' ? 'GTFS + asset layer' : s.source === 'asset' ? 'asset layer' : 'GTFS'}</span>
-                </Tooltip>
-              </CircleMarker>
-            ))
-          : null}
+        {visible.busStops ? <BusStopLayer stops={busStops} /> : null}
       </MapContainer>
 
       <LayerPanel
@@ -332,9 +371,7 @@ function OperationsMapInner({
       />
 
       {placingDepot ? (
-        <div className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-md bg-navy px-3 py-1.5 text-sm text-white shadow">
-          {placementHint}
-        </div>
+        <div className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-md bg-navy px-3 py-1.5 text-sm text-white shadow">{placementHint}</div>
       ) : null}
     </div>
   )

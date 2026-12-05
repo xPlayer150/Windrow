@@ -1,5 +1,12 @@
-import { useState } from 'react'
-import { compareCosts, CO2_KG_PER_L_DIESEL, DEFAULT_COST_ASSUMPTIONS, type CostAssumptions, type CostMetric, type PlanCost } from '../../algorithms/costs/costModel'
+import { useState, memo } from 'react'
+import {
+  compareCosts,
+  CO2_KG_PER_L_DIESEL,
+  DEFAULT_COST_ASSUMPTIONS,
+  type CostAssumptions,
+  type CostMetric,
+  type PlanCost,
+} from '../../algorithms/costs/costModel'
 import type { ClearingPlan } from '../../types/plan'
 import { formatDuration } from '../../utils/format'
 import { SourceTag } from '../common/SourceTag'
@@ -39,7 +46,7 @@ interface CostSavingsProps {
 }
 
 /** Estimated operating cost of the Windrow plan against priority-only dispatch on the same roads and fleet. */
-export function CostSavings({ plan, baseline }: CostSavingsProps) {
+function CostSavingsInner({ plan, baseline }: CostSavingsProps) {
   const [assumptions, setAssumptions] = useState<CostAssumptions>(DEFAULT_COST_ASSUMPTIONS)
   const [editing, setEditing] = useState(false)
   const ready = plan && baseline && plan.routes.length > 0 && baseline.routes.length > 0
@@ -126,3 +133,5 @@ function CostTable({ windrow, baseline, saved, savedPct }: CostTableProps) {
     </table>
   )
 }
+
+export const CostSavings = memo(CostSavingsInner)

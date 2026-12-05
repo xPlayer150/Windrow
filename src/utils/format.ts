@@ -9,3 +9,9 @@ export function formatDuration(min: number): string {
 export const formatKm = (meters: number) => `${(meters / 1000).toFixed(1)} km`
 
 export const formatPct = (x: number) => `${Math.round(x * 100)}%`
+
+/** Simulated clock as "T+0:42" (hours:minutes) — labelled T+ so it is never read as wall-clock time. */
+export function formatSimClock(min: number): string {
+  const m = Math.floor(min)
+  return `T+${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
+}

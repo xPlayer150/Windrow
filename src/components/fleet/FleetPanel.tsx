@@ -5,7 +5,8 @@ import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { RoadNetwork } from '../../types/geo'
 import type { OperationConfig } from '../../types/operation'
 import type { ClearingPlan } from '../../types/plan'
-import { formatDuration, formatKm } from '../../utils/format'
+import { formatDuration, formatKm, formatPct, formatSimClock } from '../../utils/format'
+import { VEHICLE_STATUS_LABEL, type SimulationSnapshot } from '../../algorithms/simulation/engine'
 import { CollapsedRail, PanelToggle } from '../common/PanelToggle'
 import { Section } from '../common/Section'
 import { SourceTag } from '../common/SourceTag'
@@ -41,12 +42,14 @@ interface FleetPanelProps {
   selectedPlowId: string | null
   onSelectPlow: (id: string) => void
   onSelectSegment: (id: string) => void
+  /** Live simulated state while a run is active. */
+  simulation: SimulationSnapshot | null
   collapsed: boolean
   onToggleCollapsed: () => void
 }
 
 export function FleetPanel(props: FleetPanelProps) {
-  const { config, alerts, dispatch, plan, network, priorities, plowColors, selectedPlowId, onSelectPlow, onSelectSegment, collapsed, onToggleCollapsed } = props
+  const { config, alerts, dispatch, plan, network, priorities, plowColors, selectedPlowId, onSelectPlow, onSelectSegment, simulation, collapsed, onToggleCollapsed } = props
   if (collapsed) {
     const critical = alerts.filter((a) => a.level === 'critical').length
     return <CollapsedRail side="right" label={critical ? `Fleet · ${critical} alert${critical > 1 ? 's' : ''}` : 'Fleet'} onToggle={onToggleCollapsed} />
@@ -59,6 +62,7 @@ export function FleetPanel(props: FleetPanelProps) {
   const active = plan?.routes.filter((r) => r.servicedSegmentIds.length > 0).length ?? 0
   const selected = selectedPlowId ? routes.get(selectedPlowId) : undefined
   const selectedLabel = config.plows.find((p) => p.id === selectedPlowId)?.label
+  const vehicles = new Map(simulation?.vehicles.map((v) => [v.plowId, v]) ?? [])
 
   return (
     <aside aria-label="Fleet operations" className="flex w-[320px] shrink-0 flex-col border-l border-ice bg-white">
@@ -75,7 +79,11 @@ export function FleetPanel(props: FleetPanelProps) {
           </div>
           <div className="mt-3 flex items-center justify-between text-sm">
             <span className="text-slate">Fleet completion estimate</span>
-            {plan && plan.routes.length ? (
+            {simulation ? (
+              <span className="font-semibold tabular-nums" title={`Planned finish at ${formatSimClock(simulation.clearingDoneMin)} (simulated)`}>
+                {simulation.clockMin >= simulation.clearingDoneMin ? 'All cleared' : `${formatDuration(simulation.clearingDoneMin - simulation.clockMin)} left`}
+              </span>
+            ) : plan && plan.routes.length ? (
               <span className="font-semibold tabular-nums">{formatDuration(plan.totals.completionMin)}</span>
             ) : (
               <SourceTag kind="placeholder" />
@@ -87,6 +95,7 @@ export function FleetPanel(props: FleetPanelProps) {
           <ul className="space-y-1">
             {config.plows.map((p) => {
               const r = routes.get(p.id)
+              const v = vehicles.get(p.id)
               const isSelected = p.id === selectedPlowId
               return (
                 <li key={p.id} className={`rounded-md ${isSelected ? 'bg-frost ring-1 ring-ice' : ''}`}>
@@ -109,13 +118,28 @@ export function FleetPanel(props: FleetPanelProps) {
                     <button
                       type="button"
                       onClick={() => dispatch({ type: 'toggle_plow', plowId: p.id })}
+                      disabled={simulation !== null}
                       aria-pressed={p.available}
-                      title={p.available ? 'Mark unavailable' : 'Mark available'}
-                      className={`shrink-0 rounded px-1.5 py-0.5 text-xs hover:bg-white ${p.available ? 'text-slate' : 'font-medium text-blocked'}`}
+                      title={simulation ? 'Reset the simulation to change availability' : p.available ? 'Mark unavailable' : 'Mark available'}
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-xs enabled:hover:bg-white disabled:opacity-60 ${p.available ? 'text-slate' : 'font-medium text-blocked'}`}
                     >
                       {p.available ? 'Available' : 'Unavailable'}
                     </button>
                   </div>
+                  {v ? (
+                    <div className="px-2 pb-2 pl-[26px]">
+                      <div className="mb-1 flex items-center justify-between text-xs text-slate">
+                        <span className={v.status === 'clearing' ? 'font-medium text-navy' : undefined}>{VEHICLE_STATUS_LABEL[v.status]}</span>
+                        <span className="tabular-nums">
+                          {v.clearedCount}/{v.assignedCount} · {formatPct(v.completion)}
+                          {v.status === 'done' || v.status === 'returning' ? '' : ` · ${formatDuration(Math.max(0, v.clearingDoneMin - simulation!.clockMin))} left`}
+                        </span>
+                      </div>
+                      <div className="h-1 overflow-hidden rounded-full bg-frost">
+                        <div className="h-full" style={{ width: `${v.completion * 100}%`, background: plowColors.get(p.id) }} />
+                      </div>
+                    </div>
+                  ) : null}
                 </li>
               )
             })}
@@ -153,7 +177,7 @@ export function FleetPanel(props: FleetPanelProps) {
               </dl>
             </div>
           ) : (
-            <SegmentList route={selected} network={network} priorities={priorities} onSelectSegment={onSelectSegment} />
+            <SegmentList route={selected} network={network} priorities={priorities} onSelectSegment={onSelectSegment} cleared={simulation?.clearedSegmentIds ?? null} />
           )}
         </Section>
 
@@ -181,11 +205,13 @@ function SegmentList({
   network,
   priorities,
   onSelectSegment,
+  cleared,
 }: {
   route: ClearingPlan['routes'][number]
   network: RoadNetwork | null
   priorities: Map<string, PriorityExplanation> | null
   onSelectSegment: (id: string) => void
+  cleared: ReadonlySet<string> | null
 }) {
   const steps = route.steps.filter((s) => s.kind === 'service')
   const shown = steps.slice(0, SEGMENT_LIST_LIMIT)
@@ -214,7 +240,7 @@ function SegmentList({
               <button type="button" onClick={() => onSelectSegment(s.segmentId)} className="flex w-full items-center gap-2 py-1 text-left hover:bg-frost">
                 <span className="w-6 shrink-0 text-right text-xs tabular-nums text-steel">{i + 1}</span>
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: tier ? PRIORITY_COLORS[tier] : '#c5ced9' }} title={tier} />
-                <span className="min-w-0 flex-1 truncate">{seg?.name ?? 'Unnamed road'}</span>
+                <span className={`min-w-0 flex-1 truncate ${cleared?.has(s.segmentId) ? 'text-steel line-through' : ''}`}>{seg?.name ?? 'Unnamed road'}</span>
                 <span className="shrink-0 text-xs tabular-nums text-slate">{formatDuration(s.endMin)}</span>
               </button>
             </li>

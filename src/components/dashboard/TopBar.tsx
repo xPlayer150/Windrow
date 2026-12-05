@@ -4,6 +4,8 @@ import { describeWeatherCode } from '../../services/weather/weatherCodes'
 import type { SimulationStatus } from '../../types/simulation'
 import type { SimulatedWeather, WeatherLoadState } from '../../types/weather'
 import { WindrowMark } from './WindrowMark'
+import { SPEED_OPTIONS } from '../../algorithms/simulation/controller'
+import { formatSimClock } from '../../utils/format'
 
 interface TopBarProps {
   serviceAreaId: string
@@ -12,14 +14,23 @@ interface TopBarProps {
   weather: WeatherLoadState
   simulatedWeather: SimulatedWeather
   onRetryWeather: () => void
+  /** Simulated minutes since Start. */
+  clockMin: number
+  /** Simulated minutes per real second. */
+  speed: number
+  onStart: () => void
+  onPause: () => void
+  onResume: () => void
+  onReset: () => void
+  onSpeedChange: (speed: number) => void
 }
 
 const STATUS_TEXT: Record<SimulationStatus, string> = {
   no_plan: 'Planning',
   ready: 'Plan ready',
-  running: 'Operation running',
-  paused: 'Paused',
-  complete: 'Complete',
+  running: 'Simulation running',
+  paused: 'Simulation paused',
+  complete: 'Simulation complete',
 }
 
 function WeatherReadout({ weather, simulated, onRetry }: { weather: WeatherLoadState; simulated: SimulatedWeather; onRetry: () => void }) {
@@ -60,9 +71,12 @@ function WeatherReadout({ weather, simulated, onRetry }: { weather: WeatherLoadS
   return <span className="text-sm text-white/60">Loading forecast…</span>
 }
 
-export function TopBar({ serviceAreaId, onServiceAreaChange, simulationStatus, weather, simulatedWeather, onRetryWeather }: TopBarProps) {
+export function TopBar(props: TopBarProps) {
+  const { serviceAreaId, onServiceAreaChange, simulationStatus, weather, simulatedWeather, onRetryWeather } = props
+  const { clockMin, speed, onStart, onPause, onResume, onReset, onSpeedChange } = props
   const canRun = simulationStatus !== 'no_plan'
-  const disabledReason = canRun ? undefined : 'Generate a clearing plan first'
+  const active = simulationStatus === 'running' || simulationStatus === 'paused' || simulationStatus === 'complete'
+  const disabledReason = canRun || active ? undefined : 'Generate a clearing plan first'
   const buttonClass =
     'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-white/90 hover:bg-white/10 disabled:cursor-not-allowed disabled:text-white/35 disabled:hover:bg-transparent'
 
@@ -91,6 +105,11 @@ export function TopBar({ serviceAreaId, onServiceAreaChange, simulationStatus, w
       <div className="flex items-center gap-2 text-sm">
         <span className={`h-2 w-2 rounded-full ${simulationStatus === 'running' ? 'bg-signal' : 'bg-white/40'}`} aria-hidden="true" />
         <span>{STATUS_TEXT[simulationStatus]}</span>
+        {active ? (
+          <span className="tabular-nums text-white/70" title="Simulated time since Start. Not real time; no vehicles are being tracked.">
+            {formatSimClock(clockMin)}
+          </span>
+        ) : null}
       </div>
 
       <div className="ml-auto">
@@ -98,18 +117,36 @@ export function TopBar({ serviceAreaId, onServiceAreaChange, simulationStatus, w
       </div>
 
       <div className="flex items-center gap-1 border-l border-white/10 pl-4" title={disabledReason}>
-        <button type="button" className={buttonClass} disabled={!canRun}>
-          <Play className="h-4 w-4" aria-hidden="true" />
-          Start
-        </button>
-        <button type="button" className={buttonClass} disabled={!canRun}>
-          <Pause className="h-4 w-4" aria-hidden="true" />
-          Pause
-        </button>
-        <button type="button" className={buttonClass} disabled={!canRun}>
+        {simulationStatus === 'running' ? (
+          <button type="button" className={buttonClass} onClick={onPause}>
+            <Pause className="h-4 w-4" aria-hidden="true" />
+            Pause
+          </button>
+        ) : simulationStatus === 'paused' ? (
+          <button type="button" className={buttonClass} onClick={onResume}>
+            <Play className="h-4 w-4" aria-hidden="true" />
+            Resume
+          </button>
+        ) : (
+          <button type="button" className={buttonClass} disabled={!canRun} onClick={onStart}>
+            <Play className="h-4 w-4" aria-hidden="true" />
+            {simulationStatus === 'complete' ? 'Run again' : 'Start'}
+          </button>
+        )}
+        <button type="button" className={buttonClass} disabled={!active} onClick={onReset}>
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           Reset
         </button>
+        <label className="ml-1 flex items-center gap-1 text-xs text-white/60" title="Simulated minutes per real second">
+          Speed
+          <select value={speed} onChange={(e) => onSpeedChange(Number(e.target.value))} className="h-7 rounded border border-white/15 bg-white/5 px-1 text-xs text-white">
+            {SPEED_OPTIONS.map((v) => (
+              <option key={v} value={v} className="text-navy">
+                {v} min/s
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
     </header>
   )

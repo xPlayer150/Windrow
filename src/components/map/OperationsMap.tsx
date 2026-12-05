@@ -11,6 +11,8 @@ import type { StreetLines } from '../../services/geographic/cityStreets'
 import { depotIcon, sampleDepotIcon } from './depotIcon'
 import { MapLegend } from './MapLegend'
 import { RouteLayer } from './RouteLayer'
+import { SimulationLayer } from './SimulationLayer'
+import type { SimulationSnapshot } from '../../algorithms/simulation/engine'
 import type { ClearingPlan } from '../../types/plan'
 import { LayerPanel, type OverlayId } from './LayerPanel'
 import { BASEMAPS, DEFAULT_BASEMAP, MAP_COLORS, PRIORITY_COLORS, type BasemapId } from './mapStyle'
@@ -39,6 +41,8 @@ interface OperationsMapProps {
   plowLabels: Map<string, string>
   selectedPlowId: string | null
   onSelectPlow: (id: string) => void
+  /** Simulated fleet state while a run is active. */
+  simulation: SimulationSnapshot | null
 }
 
 type SegmentProps = { id: string; name: string | null; roadClass: string; required: boolean }
@@ -161,6 +165,7 @@ function OperationsMapInner({
   plowLabels,
   selectedPlowId,
   onSelectPlow,
+  simulation,
 }: OperationsMapProps) {
   const boundary = useMemo(() => area.boundary.map(([lng, lat]) => [lat, lng] as [number, number]), [area])
   const [basemapId, setBasemapId] = useState<BasemapId>(DEFAULT_BASEMAP)
@@ -224,6 +229,18 @@ function OperationsMapInner({
 
         {visible.vehicles && network && plan ? (
           <RouteLayer network={network} plan={plan} colors={plowColors} labels={plowLabels} selectedPlowId={selectedPlowId} onSelectPlow={onSelectPlow} />
+        ) : null}
+
+        {network && simulation ? (
+          <SimulationLayer
+            network={network}
+            snapshot={simulation}
+            colors={plowColors}
+            labels={plowLabels}
+            selectedPlowId={selectedPlowId}
+            onSelectPlow={onSelectPlow}
+            showVehicles={visible.vehicles}
+          />
         ) : null}
 
         {visible.closedRoads && closedRoads ? <ClosedRoadLayer lines={closedRoads} /> : null}

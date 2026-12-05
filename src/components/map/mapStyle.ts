@@ -1,24 +1,18 @@
-import type { PriorityTier } from '../../types/priority'
+import { CLEARED_COLOR, CLOSED_COLOR, PRIORITY_COLORS } from '../../theme/palette'
 
-/**
- * Map stroke styles, shared by the map layers and the legend so the two
- * never drift apart. Values mirror the CSS tokens in index.css.
- */
-export const PRIORITY_COLORS: Record<PriorityTier, string> = {
-  critical: '#8e1c58',
-  high: '#e0662b',
-  medium: '#d8a40a',
-  low: '#6f93b8',
-}
+/** Map stroke styles, shared by the map layers and the legend so the two never drift apart. */
+export { PRIORITY_COLORS }
 
 export const MAP_COLORS = {
   unscored: '#7d8a9a',
-  cleared: '#23875a',
-  blocked: '#8b0f0f',
+  cleared: CLEARED_COLOR,
+  blocked: CLOSED_COLOR,
   serviceArea: '#1f6feb',
   depot: '#13233a',
   busStop: '#0e7490',
   selected: '#13233a',
+  /** Halo around the selected road: the accent, translucent so nearby streets show through. */
+  highlight: '#1f6feb',
 } as const
 
 /** CARTO basemaps key from .env (VITE_CARTO_BASEMAPS_KEY). Optional. */

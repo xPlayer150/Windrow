@@ -3,6 +3,7 @@ import { AnalyticsPanel } from './components/analytics/AnalyticsPanel'
 import { listNamedRoads } from './algorithms/graph/roadNames'
 import { ConfigurationPanel } from './components/configuration/ConfigurationPanel'
 import { TopBar } from './components/dashboard/TopBar'
+import { OperationStatus } from './components/dashboard/OperationStatus'
 import { deriveAlerts } from './components/fleet/alerts'
 import { FleetPanel } from './components/fleet/FleetPanel'
 import { OperationsMap } from './components/map/OperationsMap'
@@ -59,7 +60,8 @@ export default function App() {
   const [collapsed, setCollapsed] = useState({
     setup: false,
     fleet: false,
-    analytics: false,
+    // Secondary metrics start folded into a one-line summary so the map gets the room.
+    analytics: true,
   })
   const togglePanel = useCallback((panel: 'setup' | 'fleet' | 'analytics') => setCollapsed((c) => ({ ...c, [panel]: !c[panel] })), [])
   // Stable handlers so memoized panels skip re-rendering on every simulation tick.
@@ -111,7 +113,11 @@ export default function App() {
   )
   const livePlan = usePlan(network, priority.result, config, closedNames)
   // Comparison plan for the cost panel; skipped while the panel is collapsed to save the work.
-  const baselinePlan = usePlan(collapsed.analytics ? null : network, priority.result, config, closedNames, 'baseline')
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const [tab, setTab] = useState<MobileTab>('map')
+  // The baseline plan only feeds the cost comparison; skip it while that view is hidden.
+  const showSavings = wide ? !collapsed.analytics : tab === 'analytics'
+  const baselinePlan = usePlan(showSavings ? network : null, priority.result, config, closedNames, 'baseline')
   const sim = useSimulation(network, livePlan)
   // The map moves on every tick; the side panels redraw at most four times a second while running.
   const panelSnapshot = useThrottledValue(sim.snapshot, sim.playback.status === 'running', 250)
@@ -177,8 +183,6 @@ export default function App() {
 
   const [placingArea, setPlacingArea] = useState(false)
   // Below 1024 px the panels become full-screen tabs; placing something on the map jumps to the map tab.
-  const wide = useMediaQuery('(min-width: 1024px)')
-  const [tab, setTab] = useState<MobileTab>('map')
   const togglePlacingDepot = useCallback(() => {
     setPlacingDepot((p) => !p)
     setTab('map')
@@ -326,6 +330,17 @@ export default function App() {
       fill={fill}
     />
   )
+  const statusStrip = (
+    <OperationStatus
+      weather={weather}
+      simulatedWeather={config.simulatedWeather}
+      plan={plan}
+      simulation={panelSnapshot}
+      plowCount={config.plows.length}
+      availablePlows={config.plows.filter((p) => p.available).length}
+      alerts={alerts}
+    />
+  )
   const mapArea = (
     <>
       <OperationsMap
@@ -399,6 +414,7 @@ export default function App() {
         <div className="flex min-h-0 flex-1">
           {setupPanel(false)}
           <main className="flex min-w-0 flex-1 flex-col">
+            {statusStrip}
             <div className="relative min-h-0 flex-1">{mapArea}</div>
             {analyticsPanel(false)}
           </main>
@@ -406,6 +422,7 @@ export default function App() {
         </div>
       ) : (
         <>
+          {tab === 'map' ? statusStrip : null}
           <div className={tab === 'map' ? 'relative min-h-0 flex-1' : 'hidden'}>{mapArea}</div>
           {tab === 'setup' ? setupPanel(true) : null}
           {tab === 'fleet' ? fleetPanel(true) : null}

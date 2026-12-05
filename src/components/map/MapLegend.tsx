@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react'
+import { TAB } from '../common/buttons'
 import { useState, type ReactNode, memo } from 'react'
 import { plowColor } from '../fleet/plowColors'
 import { CRITERION_LABELS } from '../../algorithms/priority/weights'
@@ -80,7 +81,7 @@ function MapLegendInner({ tierCounts, missing, roadGroups, onToggleRoadGroup, ha
         onViewChange(id)
         setOpen(true)
       }}
-      className={`h-7 rounded px-2.5 font-semibold ${showing === id ? 'bg-navy text-white' : 'text-slate hover:bg-frost hover:text-navy'}`}
+      className={TAB(showing === id)}
     >
       {label}
     </button>
@@ -104,7 +105,7 @@ function MapLegendInner({ tierCounts, missing, roadGroups, onToggleRoadGroup, ha
           aria-label={open ? 'Hide map key' : 'Show map key'}
           className="ml-auto rounded p-1 text-slate hover:bg-frost hover:text-navy"
         >
-          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? '' : 'rotate-180'}`} aria-hidden="true" />
+          <ChevronDown className={`h-4 w-4 transition-transform ${open ? '' : 'rotate-180'}`} aria-hidden="true" />
         </button>
       </div>
       {open ? (

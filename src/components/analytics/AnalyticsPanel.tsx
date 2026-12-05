@@ -3,6 +3,7 @@ import type { WeatherLoadState } from '../../types/weather'
 import type { ClearingPlan } from '../../types/plan'
 import { formatDuration, formatKm, formatPct, formatSimClock } from '../../utils/format'
 import type { SimulationSnapshot } from '../../algorithms/simulation/engine'
+import { TAB } from '../common/buttons'
 import { PanelToggle } from '../common/PanelToggle'
 import { SourceTag } from '../common/SourceTag'
 import { CostSavings } from './CostSavings'
@@ -61,10 +62,18 @@ function AnalyticsPanelInner({ weather, simulatedWeather, plan, baselinePlan, si
         ]
   if (collapsed && !fill) {
     return (
-      <section aria-label="Operation analytics" className="flex h-9 shrink-0 items-center gap-2 border-t border-ice bg-white px-3">
+      <section aria-label="Operation analytics" className="flex h-10 shrink-0 items-center gap-3 border-t border-ice bg-white pl-2 pr-3">
         <PanelToggle side="bottom" collapsed label="analytics" onToggle={onToggleCollapsed} />
-        <button type="button" onClick={onToggleCollapsed} className="text-[13px] font-semibold text-slate hover:text-navy">
-          Metrics, forecast and cost savings
+        <dl className="flex min-w-0 flex-1 items-center gap-5 overflow-hidden text-[13px]">
+          {metrics.slice(0, 4).map(([label, value, hint]) => (
+            <div key={label} className="flex shrink-0 items-baseline gap-1.5" title={hint}>
+              <dt className="text-slate">{label}</dt>
+              <dd className={`tabular-nums ${t ? 'font-medium text-navy' : 'text-steel'}`}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <button type="button" onClick={onToggleCollapsed} className="shrink-0 text-xs font-medium text-signal hover:underline">
+          Forecast and cost savings
         </button>
       </section>
     )
@@ -91,7 +100,7 @@ function AnalyticsPanelInner({ weather, simulatedWeather, plan, baselinePlan, si
               role="tab"
               aria-selected={pane === id}
               onClick={() => setPane(id)}
-              className={`h-7 rounded px-2.5 text-[13px] font-semibold ${pane === id ? 'bg-frost text-navy' : 'text-slate hover:text-navy'}`}
+              className={TAB(pane === id)}
             >
               {label}
             </button>

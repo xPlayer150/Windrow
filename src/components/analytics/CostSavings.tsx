@@ -94,7 +94,7 @@ function CostSavingsInner({ plan, baseline }: CostSavingsProps) {
       ) : cmp ? (
         <CostTable windrow={cmp.windrow} baseline={cmp.baseline} saved={cmp.saved} savedPct={cmp.savedPct} />
       ) : (
-        <p className="text-sm text-slate">Shown once a plan exists. Windrow's routes are costed against priority-only dispatch on the same roads and fleet.</p>
+        <p className="text-sm text-slate">Shown once a plan exists.</p>
       )}
     </>
   )

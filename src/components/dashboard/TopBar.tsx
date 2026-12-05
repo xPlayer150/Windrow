@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import type { ReactNode } from 'react'
 import { CloudSnow, Pause, Play, RotateCcw, RefreshCw, Wind } from 'lucide-react'
-import { SERVICE_AREAS } from '../../data/serviceAreas'
+import { ServiceAreaOptions } from '../common/ServiceAreaOptions'
 import { describeWeatherCode } from '../../services/weather/weatherCodes'
 import type { SimulationStatus } from '../../types/simulation'
 import type { SimulatedWeather, WeatherLoadState } from '../../types/weather'
@@ -97,11 +97,7 @@ function TopBarInner(props: TopBarProps) {
           aria-label="Service area"
           className="h-8 min-w-0 max-w-[15rem] rounded-md border border-white/15 bg-white/5 px-2 text-sm text-white"
         >
-          {SERVICE_AREAS.map((a) => (
-            <option key={a.id} value={a.id} className="text-navy">
-              {a.name}, {a.municipality}
-            </option>
-          ))}
+          <ServiceAreaOptions optionClassName="text-navy" />
         </select>
       </label>
 

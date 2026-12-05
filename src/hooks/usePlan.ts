@@ -1,10 +1,11 @@
 import { useDeferredValue, useMemo } from 'react'
-import { planRoutes } from '../algorithms/assignment/greedy'
+import { BASELINE_PLAN_PARAMS, planRoutes } from '../algorithms/assignment/greedy'
 import type { ScoringResult } from '../algorithms/priority/score'
 import type { RoadNetwork } from '../types/geo'
 import type { OperationConfig } from '../types/operation'
 import type { ClearingPlan } from '../types/plan'
 import { normalizeStreetName } from '../utils/streetNames'
+import { adjustPlowsForSnow, planPriorityMap } from '../algorithms/replanning/conditions'
 
 /** Segment ids of roads closed by special instructions, matched by normalized street name. */
 export function closedSegmentIds(network: RoadNetwork, closedNames: string[]): Set<string> {
@@ -15,27 +16,37 @@ export function closedSegmentIds(network: RoadNetwork, closedNames: string[]): S
   return out
 }
 
+/** Simulated snowfall rate the plan assumes, cm/h. The live forecast does not slow plows. */
+export const plannedSnowRate = (config: OperationConfig) => (config.simulatedWeather.enabled ? config.simulatedWeather.snowfallCmPerHour : 0)
+
 /**
  * Rebuilds the clearing plan whenever priorities, plows, depots or closures change.
  * Inputs are deferred so typing and slider drags stay responsive while it runs.
  */
-export function usePlan(network: RoadNetwork | null, scoring: ScoringResult | null, config: OperationConfig, closedNames: string[]): ClearingPlan | null {
+export function usePlan(
+  network: RoadNetwork | null,
+  scoring: ScoringResult | null,
+  config: OperationConfig,
+  closedNames: string[],
+  strategy: ClearingPlan['strategy'] = 'windrow',
+): ClearingPlan | null {
   const deferredScoring = useDeferredValue(scoring)
-  const plows = useDeferredValue(config.plows)
+  const configPlows = useDeferredValue(config.plows)
+  const snowRate = plannedSnowRate(config)
+  const plows = useMemo(() => adjustPlowsForSnow(configPlows, snowRate), [configPlows, snowRate])
   const depots = useDeferredValue(config.depots)
   const closedKey = [...new Set(closedNames)].sort().join('|')
 
   return useMemo(() => {
     if (!network || !deferredScoring) return null
-    const priority = new Map<string, number>()
-    // A "prioritize" instruction lifts the segment above every scored road.
-    for (const [id, p] of deferredScoring.priorities) priority.set(id, p.override ? Math.max(p.operationalPriority, 1) + 1 : p.operationalPriority)
     return planRoutes({
       network,
-      priority,
+      priority: planPriorityMap(deferredScoring),
       plows,
       depots,
       closedSegmentIds: closedSegmentIds(network, closedKey ? closedKey.split('|') : []),
+      strategy,
+      params: strategy === 'baseline' ? BASELINE_PLAN_PARAMS : undefined,
     })
-  }, [network, deferredScoring, plows, depots, closedKey])
+  }, [network, deferredScoring, plows, depots, closedKey, strategy])
 }

@@ -41,6 +41,9 @@ export function usePriorities(
     .map((i) => i.target)
     .join('|')
 
+  // Stable key so the area list doesn't rescore on every render.
+  const areaKey = JSON.stringify(config.instructions.filter((i) => i.kind === 'focus_area' && i.area).map((i) => i.area))
+
   const result = useMemo(
     () =>
       network
@@ -52,9 +55,10 @@ export function usePriorities(
             stops,
             segmentTransit,
             prioritizedNames: prioritizedKey ? prioritizedKey.split('|') : [],
+            priorityAreas: JSON.parse(areaKey),
           })
         : null,
-    [network, weights, lambda, urgency, facilities, stops, segmentTransit, prioritizedKey],
+    [network, weights, lambda, urgency, facilities, stops, segmentTransit, prioritizedKey, areaKey],
   )
 
   return { result, urgency, urgencySource }

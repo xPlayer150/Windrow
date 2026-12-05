@@ -30,6 +30,13 @@ import { buildRoutingGraph, dijkstra, nearestNode, pathTo, type RoutingGraph, ty
  */
 export const DEFAULT_PLAN_PARAMS: PlanParameters = { detourPenaltyPerMin: 0.1 }
 
+/**
+ * Baseline for cost comparison: priority-only dispatch with no route optimization
+ * (α = 0). Each plow drives to the most urgent remaining road wherever it is,
+ * the way a plain priority list is worked without routing.
+ */
+export const BASELINE_PLAN_PARAMS: PlanParameters = { detourPenaltyPerMin: 0 }
+
 export interface PlanInput {
   network: RoadNetwork
   /** Operational priority per segment id. Missing scores count as 0. */
@@ -39,6 +46,12 @@ export interface PlanInput {
   closedSegmentIds?: ReadonlySet<string>
   clearedSegmentIds?: ReadonlySet<string>
   params?: Partial<PlanParameters>
+  strategy?: ClearingPlan['strategy']
+  /**
+   * Where each plow starts, for replanning mid-operation: a graph node and the minute it is
+   * free there. Plows without an entry start at their depot at minute 0.
+   */
+  starts?: ReadonlyMap<string, { nodeId: string; clockMin: number }>
 }
 
 interface Task {
@@ -121,7 +134,10 @@ export function planRoutes(input: PlanInput): ClearingPlan {
       returnMin: 0,
       priorityServed: 0,
     }
-    vehicles.push({ plow, depotId: depot.id, depotNode, node: depotNode, clock: 0, steps: route.steps, route, done: false })
+    const start = input.starts?.get(plow.id)
+    const startNode = start ? (g.nodeIndex.get(start.nodeId) ?? depotNode) : depotNode
+    const clock = start?.clockMin ?? 0
+    vehicles.push({ plow, depotId: depot.id, depotNode, node: startNode, clock, steps: route.steps, route, done: false })
   }
 
   // 4. Greedy loop. `remaining` keeps priority order; assigned tasks are removed, so none is assigned twice.
@@ -193,7 +209,7 @@ export function planRoutes(input: PlanInput): ClearingPlan {
   const totalWork = workloads.reduce((a, b) => a + b, 0)
   const assignedOp = routes.reduce((s, r) => s + r.priorityServed, 0)
   return {
-    strategy: 'windrow',
+    strategy: input.strategy ?? 'windrow',
     routes,
     unassigned,
     closedSegmentIds: closedRequired.sort(),

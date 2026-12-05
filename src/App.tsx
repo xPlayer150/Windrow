@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnalyticsPanel } from './components/analytics/AnalyticsPanel'
 import { listNamedRoads } from './algorithms/graph/roadNames'
 import { ConfigurationPanel } from './components/configuration/ConfigurationPanel'
@@ -13,21 +13,41 @@ import { useOperationConfig } from './hooks/useOperationConfig'
 import { useCityStreets } from './hooks/useCityStreets'
 import { useClosedRoads } from './hooks/useClosedRoads'
 import { useFacilities } from './hooks/useFacilities'
-import { usePlan } from './hooks/usePlan'
+import { closedSegmentIds, plannedSnowRate, usePlan } from './hooks/usePlan'
+import { adjustPlowsForSnow, nearestRoadName, planPriorityMap, segmentsInArea } from './algorithms/replanning/conditions'
+import { detectIncidents, explainReplan, incidentSignature, signatureKey, type IncidentSignature } from './algorithms/replanning/incidents'
+import { replanAt } from './algorithms/replanning/replan'
+import { IncidentControls, PlanChanges } from './components/fleet/IncidentControls'
+import type { Incident } from './types/operation'
+import { useAuth } from './auth/authContext'
+import { can } from './auth/permissions'
+import { UserMenu } from './auth/screens/UserMenu'
 import { usePriorities } from './hooks/usePriorities'
 import { useSimulation } from './hooks/useSimulation'
 import { plowColor } from './components/fleet/plowColors'
 import { useRoadNetwork } from './hooks/useRoadNetwork'
 import { useTransitData } from './hooks/useTransitData'
 import { useWeather } from './hooks/useWeather'
-import type { LngLat } from './types/geo'
+import type { LngLat, RoadNetwork } from './types/geo'
+import type { PriorityTier } from './types/priority'
 import type { SimulationStatus } from './types/simulation'
 import { roadTypeLabel, toDisplayName } from './services/geographic/cityStreets'
 import { inBBox } from './utils/geo'
 import { dataSourceRows } from './components/dashboard/dataSourceRows'
 import { matchRoutesToSegments } from './algorithms/transit/matchRoutes'
 
+const ROAD_CREDIT: Record<RoadNetwork['source'], string> = {
+  city: 'City of Mississauga Open Data, street centrelines',
+  openstreetmap: '© OpenStreetMap contributors (ODbL)',
+  geojson: 'supplied GeoJSON file',
+  sample: 'sample grid, not real streets',
+}
+
 export default function App() {
+  const { profile } = useAuth()
+  const role = profile?.role
+  const canEdit = can(role, 'edit_setup')
+  const canIncidents = can(role, 'manage_incidents')
   const [config, dispatch] = useOperationConfig()
   const [placingDepot, setPlacingDepot] = useState(false)
   const [collapsed, setCollapsed] = useState({ setup: false, fleet: false, analytics: false })
@@ -62,9 +82,73 @@ export default function App() {
   const selectedSegmentId = selected?.areaId === area.id && network?.segments.has(selected.segmentId) ? selected.segmentId : null
   const selectSegment = useCallback((segmentId: string | null) => setSelected(segmentId ? { areaId: config.serviceAreaId, segmentId } : null), [config.serviceAreaId])
   const livePlan = usePlan(network, priority.result, config, closedNames)
+  // Comparison plan for the cost panel; skipped while the panel is collapsed to save the work.
+  const baselinePlan = usePlan(collapsed.analytics ? null : network, priority.result, config, closedNames, 'baseline')
   const sim = useSimulation(network, livePlan)
-  // While a run is active the plan is frozen at Start; otherwise it follows the live inputs.
+  // While a run is active the plan is the one built at Start plus any replans; otherwise it follows the live inputs.
   const plan = sim.plan
+
+  // Rolling-horizon replanning: during a run, a change to closures, plow availability,
+  // simulated snowfall or priorities is an incident. The plan is rebuilt from the current
+  // minute, keeping finished work. Debounced so a burst of edits (several snowfall clicks) replans once.
+  const signature = useMemo(() => incidentSignature(config), [config])
+  const sigKey = signatureKey(signature)
+  const runBase = useRef<IncidentSignature | null>(null)
+  const startRun = useCallback(() => {
+    runBase.current = signature
+    sim.start()
+  }, [signature, sim])
+  const resetRun = useCallback(() => {
+    runBase.current = null
+    sim.reset()
+  }, [sim])
+  const replanRun = sim.replan
+  useEffect(() => {
+    const base = runBase.current
+    if (!sim.active || !network || !priority.result || !base || signatureKey(base) === sigKey) return
+    const scoring = priority.result
+    const timer = setTimeout(() => {
+      runBase.current = signature
+      const label = (id: string) => config.plows.find((p) => p.id === id)?.label ?? id
+      replanRun((current, atMin, snapshot) => {
+        const incidents = detectIncidents(base, signature, atMin, label)
+        if (incidents.length === 0) return null
+        const priorityMap = planPriorityMap(scoring)
+        const { plan: next, diff } = replanAt({
+          network,
+          previous: current,
+          atMin,
+          priority: priorityMap,
+          plows: adjustPlowsForSnow(config.plows, plannedSnowRate(config)),
+          depots: config.depots,
+          closedSegmentIds: closedSegmentIds(network, closedNames),
+          positions: new Map(snapshot.vehicles.map((v) => [v.plowId, v.position])),
+        })
+        const segmentsFor = (inc: Incident) => {
+          const area = inc.areaId ? config.instructions.find((i) => i.id === inc.areaId)?.area : undefined
+          if (area) return segmentsInArea(network, area.center, area.radiusM)
+          return inc.target ? [...closedSegmentIds(network, [inc.target])] : []
+        }
+        return { plan: next, record: { atMin, incidents, explanation: explainReplan(incidents, diff, { plowLabel: label, segmentsFor }) } }
+      })
+    }, 800)
+    return () => clearTimeout(timer)
+  }, [sim.active, network, priority.result, sigKey, signature, config, closedNames, replanRun])
+
+  const [placingArea, setPlacingArea] = useState(false)
+  const priorityAreas = useMemo(
+    () => config.instructions.flatMap((i) => (i.kind === 'focus_area' && i.area ? [{ id: i.id, label: i.target, ...i.area }] : [])),
+    [config.instructions],
+  )
+  const placeArea = useCallback(
+    (center: LngLat) => {
+      const road = network ? nearestRoadName(network, center) : null
+      const target = road ? `area around ${road}` : `area at ${center[1].toFixed(4)}, ${center[0].toFixed(4)}`
+      dispatch({ type: 'add_instruction', instruction: { kind: 'focus_area', target, note: '', area: { center, radiusM: 400 } } })
+      setPlacingArea(false)
+    },
+    [dispatch, network],
+  )
   const simulationStatus: SimulationStatus =
     sim.playback.status !== 'idle' ? sim.playback.status : livePlan && livePlan.routes.length > 0 ? 'ready' : 'no_plan'
   const plowColors = useMemo(() => new Map(config.plows.map((p, i) => [p.id, plowColor(i)])), [config.plows])
@@ -82,6 +166,32 @@ export default function App() {
     matchedSegments: segmentTransit?.size ?? 0,
     simulationActive: sim.playback.status !== 'idle',
   })
+  const [exporting, setExporting] = useState(false)
+  const downloadMaps = useCallback(async () => {
+    if (!network || !plan || plan.routes.length === 0) return
+    setExporting(true)
+    try {
+      const { buildRouteMapPdf, routeMapFileName } = await import('./services/export/routeMapPdf')
+      const tiers = new Map<string, PriorityTier>()
+      for (const [id, p] of priority.result?.priorities ?? []) tiers.set(id, p.tier)
+      const generatedAt = new Date()
+      const doc = await buildRouteMapPdf({
+        areaName: area.name,
+        municipality: area.municipality,
+        network,
+        plan,
+        tiers: priority.result ? tiers : null,
+        plows: config.plows.map((p) => ({ id: p.id, label: p.label })),
+        plowColors,
+        depots: config.depots,
+        roadCredit: ROAD_CREDIT[network.source],
+        generatedAt,
+      })
+      doc.save(routeMapFileName(area.name, generatedAt))
+    } finally {
+      setExporting(false)
+    }
+  }, [network, plan, priority.result, area, config.plows, config.depots, plowColors])
   const alerts = deriveAlerts(config, weather, roads, transit, plan)
 
   const handlePlaceDepot = useCallback(
@@ -111,12 +221,13 @@ export default function App() {
         onRetryWeather={retryWeather}
         clockMin={sim.playback.clockMin}
         speed={sim.playback.speed}
-        onStart={sim.start}
+        onStart={startRun}
         onPause={sim.pause}
         onResume={sim.resume}
-        onReset={sim.reset}
+        onReset={resetRun}
         onSpeedChange={sim.setSpeed}
         dataSources={dataSources}
+        account={<UserMenu />}
       />
       <div className="flex min-h-0 flex-1">
         <ConfigurationPanel
@@ -129,6 +240,7 @@ export default function App() {
           roadSource={roadSource}
           collapsed={collapsed.setup}
           onToggleCollapsed={() => togglePanel('setup')}
+          readOnly={!canEdit}
         />
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1">
@@ -153,8 +265,10 @@ export default function App() {
               depots={config.depots}
               busStops={busStops}
               closedRoads={closedRoads}
-              placingDepot={placingDepot}
-              onPlaceDepot={handlePlaceDepot}
+              placingDepot={placingDepot || placingArea}
+              onPlaceDepot={placingArea ? placeArea : handlePlaceDepot}
+              placementHint={placingArea ? 'Click the map to prioritize roads within 400 m' : undefined}
+              priorityAreas={priorityAreas}
               plan={plan}
               plowColors={plowColors}
               plowLabels={plowLabels}
@@ -178,6 +292,7 @@ export default function App() {
             weather={weather}
             simulatedWeather={config.simulatedWeather.enabled}
             plan={plan}
+            baselinePlan={baselinePlan}
             simulation={sim.snapshot}
             collapsed={collapsed.analytics}
             onToggleCollapsed={() => togglePanel('analytics')}
@@ -185,6 +300,17 @@ export default function App() {
         </main>
         <FleetPanel
           config={config}
+          onDownloadMaps={downloadMaps}
+          exportingMaps={exporting}
+          canChangeAvailability={canIncidents}
+          runExtras={
+            sim.active && canIncidents ? (
+              <>
+                <IncidentControls config={config} dispatch={dispatch} roads={roadOptions} placingArea={placingArea} onTogglePlacingArea={() => setPlacingArea((p) => !p)} />
+                <PlanChanges history={sim.history} />
+              </>
+            ) : null
+          }
           alerts={alerts}
           dispatch={dispatch}
           plan={plan}

@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react'
 import { CloudSnow, Pause, Play, RotateCcw, RefreshCw, Wind } from 'lucide-react'
 import { SERVICE_AREAS } from '../../data/serviceAreas'
 import { describeWeatherCode } from '../../services/weather/weatherCodes'
 import type { SimulationStatus } from '../../types/simulation'
 import type { SimulatedWeather, WeatherLoadState } from '../../types/weather'
-import { WindrowMark } from './WindrowMark'
+import { WindrowLogo } from './WindrowMark'
 import { DataSources, type DataSourceRow } from './DataSources'
 import { SPEED_OPTIONS } from '../../algorithms/simulation/controller'
 import { formatSimClock } from '../../utils/format'
@@ -25,6 +26,8 @@ interface TopBarProps {
   onReset: () => void
   onSpeedChange: (speed: number) => void
   dataSources: DataSourceRow[]
+  /** Signed-in user's menu, at the far right. */
+  account?: ReactNode
 }
 
 const STATUS_TEXT: Record<SimulationStatus, string> = {
@@ -75,7 +78,7 @@ function WeatherReadout({ weather, simulated, onRetry }: { weather: WeatherLoadS
 
 export function TopBar(props: TopBarProps) {
   const { serviceAreaId, onServiceAreaChange, simulationStatus, weather, simulatedWeather, onRetryWeather } = props
-  const { clockMin, speed, onStart, onPause, onResume, onReset, onSpeedChange, dataSources } = props
+  const { clockMin, speed, onStart, onPause, onResume, onReset, onSpeedChange, dataSources, account } = props
   const canRun = simulationStatus !== 'no_plan'
   const active = simulationStatus === 'running' || simulationStatus === 'paused' || simulationStatus === 'complete'
   const disabledReason = canRun || active ? undefined : 'Generate a clearing plan first'
@@ -84,9 +87,8 @@ export function TopBar(props: TopBarProps) {
 
   return (
     <header className="flex h-13 shrink-0 items-center gap-6 bg-navy-deep px-4 text-white">
-      <div className="flex items-center gap-2.5">
-        <WindrowMark />
-        <span className="text-[17px] font-semibold tracking-tight">Windrow</span>
+      <div className="flex items-center">
+        <WindrowLogo className="h-[18px] w-auto" />
       </div>
 
       <label className="flex items-center gap-2 text-sm">
@@ -151,6 +153,7 @@ export function TopBar(props: TopBarProps) {
           </select>
         </label>
       </div>
+      {account}
     </header>
   )
 }

@@ -5,6 +5,7 @@ import { formatDuration, formatKm, formatPct, formatSimClock } from '../../utils
 import type { SimulationSnapshot } from '../../algorithms/simulation/engine'
 import { PanelToggle } from '../common/PanelToggle'
 import { SourceTag } from '../common/SourceTag'
+import { CostSavings } from './CostSavings'
 
 // Recharts is the heaviest dependency; load it after the map shell renders.
 const ForecastChart = lazy(() => import('./ForecastChart').then((m) => ({ default: m.ForecastChart })))
@@ -14,13 +15,15 @@ interface AnalyticsPanelProps {
   weather: WeatherLoadState
   simulatedWeather: boolean
   plan: ClearingPlan | null
+  /** Priority-only plan on the same inputs, for the cost comparison. */
+  baselinePlan: ClearingPlan | null
   /** Live simulated state while a run is active. */
   simulation: SimulationSnapshot | null
   collapsed: boolean
   onToggleCollapsed: () => void
 }
 
-export function AnalyticsPanel({ weather, simulatedWeather, plan, simulation, collapsed, onToggleCollapsed }: AnalyticsPanelProps) {
+export function AnalyticsPanel({ weather, simulatedWeather, plan, baselinePlan, simulation, collapsed, onToggleCollapsed }: AnalyticsPanelProps) {
   const t = plan && plan.routes.length ? plan.totals : null
   const sim = simulation
   const metrics: [string, string, string?][] = sim && t
@@ -47,13 +50,13 @@ export function AnalyticsPanel({ weather, simulatedWeather, plan, simulation, co
       <section aria-label="Operation analytics" className="flex h-9 shrink-0 items-center gap-2 border-t border-ice bg-white px-3">
         <PanelToggle side="bottom" collapsed label="analytics" onToggle={onToggleCollapsed} />
         <button type="button" onClick={onToggleCollapsed} className="text-[13px] font-semibold text-slate hover:text-navy">
-          Metrics, forecast and baseline comparison
+          Metrics, forecast and cost savings
         </button>
       </section>
     )
   }
   return (
-    <section aria-label="Operation analytics" className="relative grid h-[200px] shrink-0 grid-cols-[1fr_1.1fr_1fr] border-t border-ice bg-white">
+    <section aria-label="Operation analytics" className="relative grid h-[200px] shrink-0 grid-cols-[1fr_1fr_1.35fr] border-t border-ice bg-white">
       <div className="absolute right-2 top-2">
         <PanelToggle side="bottom" collapsed={false} label="analytics" onToggle={onToggleCollapsed} />
       </div>
@@ -94,13 +97,7 @@ export function AnalyticsPanel({ weather, simulatedWeather, plan, simulation, co
       </div>
 
       <div className="py-3 pl-4 pr-10">
-        <header className="mb-2 flex items-baseline justify-between">
-          <h2 className="text-[13px] font-semibold">Windrow plan vs baseline</h2>
-          <SourceTag kind="placeholder" />
-        </header>
-        <p className="text-sm text-slate">
-          Distance, completion time and priority coverage are compared here once both plans run on the same simulated network.
-        </p>
+        <CostSavings plan={plan} baseline={baselinePlan} />
       </div>
     </section>
   )

@@ -37,7 +37,8 @@ export function SimulationLayer({ network, snapshot, colors, labels, selectedPlo
         <Polyline key={`p-${p.plowId}`} positions={toLatLng(p.line)} interactive={false} pathOptions={{ color: MAP_COLORS.cleared, weight: 5, opacity: 0.95 }} />
       ))}
       {(showVehicles ? snapshot.vehicles : []).map((v) => {
-        const color = colors.get(v.plowId) ?? '#2563eb'
+        const out = v.status === 'unavailable'
+        const color = out ? '#94a3b8' : (colors.get(v.plowId) ?? '#2563eb')
         const selected = v.plowId === selectedPlowId
         return (
           <CircleMarker
@@ -45,10 +46,10 @@ export function SimulationLayer({ network, snapshot, colors, labels, selectedPlo
             center={[v.position[1], v.position[0]]}
             radius={selected ? 9 : 7}
             eventHandlers={{ click: () => onSelectPlow(v.plowId) }}
-            pathOptions={{ color: '#ffffff', weight: 2.5, fillColor: color, fillOpacity: 1, opacity: 1 }}
+            pathOptions={{ color: out ? '#b42318' : '#ffffff', weight: 2.5, fillColor: color, fillOpacity: 1, opacity: 1, dashArray: out ? '3 2' : undefined }}
           >
             <Tooltip direction="top" offset={[0, -6]}>
-              {`${labels.get(v.plowId) ?? v.plowId} (simulated) · ${VEHICLE_STATUS_LABEL[v.status]} · ${formatPct(v.completion)} cleared`}
+              {`${labels.get(v.plowId) ?? v.plowId} (simulated) · ${VEHICLE_STATUS_LABEL[v.status]} · ${out ? `${v.clearedCount} segments cleared before stopping` : `${formatPct(v.completion)} cleared`}`}
             </Tooltip>
           </CircleMarker>
         )

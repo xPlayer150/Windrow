@@ -1,8 +1,11 @@
 import type { BusStop } from '../../types/transit'
 import type { AssetStop } from './busStopAssets'
 
-/** Strips leading zeros so "0001" and "1" join. */
-const key = (code: string) => code.replace(/^0+(?=\d)/, '')
+/** Trims and strips leading zeros so "0001", "1" and "1 " join. */
+const key = (code: string) => code.trim().replace(/^0+(?=\d)/, '')
+
+/** Rank used to pick one record when the asset layer repeats a stop number. */
+const serviceRank = (a: AssetStop) => (a.inService === true ? 2 : a.inService === null ? 1 : 0)
 
 /**
  * Joins GTFS stops with asset records on the public stop number (GTFS stop_code = asset Stop).
@@ -11,8 +14,14 @@ const key = (code: string) => code.replace(/^0+(?=\d)/, '')
  * Stops the asset layer marks out of service stay in the list with inService = false.
  */
 export function mergeStops(gtfs: BusStop[], assets: AssetStop[]): BusStop[] {
+  // The asset export repeats some stop numbers (usually one copy without a ServiceStatus).
+  // Keep one record per number, preferring the one marked in service.
   const byCode = new Map<string, AssetStop>()
-  for (const a of assets) byCode.set(key(a.stopNumber), a)
+  for (const a of assets) {
+    const k = key(a.stopNumber)
+    const cur = byCode.get(k)
+    if (!cur || serviceRank(a) > serviceRank(cur)) byCode.set(k, a)
+  }
   const used = new Set<string>()
 
   const merged = gtfs.map((s): BusStop => {
@@ -32,12 +41,13 @@ export function mergeStops(gtfs: BusStop[], assets: AssetStop[]): BusStop[] {
     }
   })
 
-  for (const a of assets) {
-    if (used.has(key(a.stopNumber))) continue
+  for (const [k, a] of byCode) {
+    if (used.has(k)) continue
+    const code = a.stopNumber.trim()
     merged.push({
-      id: `asset-${a.stopNumber}`,
-      code: a.stopNumber,
-      name: a.name ?? `Stop ${a.stopNumber}`,
+      id: `asset-${code}`,
+      code,
+      name: a.name ?? `Stop ${code}`,
       position: a.position,
       routeIds: a.routeIds,
       tripsPerDay: null,

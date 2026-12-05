@@ -19,6 +19,8 @@ interface ConfigurationPanelProps {
   roadSource: 'city' | 'osm' | 'none'
   collapsed: boolean
   onToggleCollapsed: () => void
+  /** Viewers see the setup but can't change it. */
+  readOnly?: boolean
 }
 
 export function ConfigurationPanel({
@@ -31,6 +33,7 @@ export function ConfigurationPanel({
   roadSource,
   collapsed,
   onToggleCollapsed,
+  readOnly = false,
 }: ConfigurationPanelProps) {
   if (collapsed) return <CollapsedRail side="left" label="Operation setup" onToggle={onToggleCollapsed} />
   const available = config.plows.filter((p) => p.available).length
@@ -41,11 +44,16 @@ export function ConfigurationPanel({
         <PanelToggle side="left" collapsed={false} label="Operation setup" onToggle={onToggleCollapsed} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {readOnly ? (
+          <p className="border-b border-ice bg-frost px-4 py-2.5 text-[13px] text-slate">View only. Your role can see the setup but not change it.</p>
+        ) : null}
+        <fieldset disabled={readOnly} className="contents">
         <FleetSetup plowCount={config.plows.length} availableCount={available} dispatch={dispatch} />
         <DepotSetup depots={config.depots} placing={placingDepot} onTogglePlacing={onTogglePlacingDepot} dispatch={dispatch} />
         <PriorityWeights weights={config.weights} weatherInfluence={config.weatherInfluence} dispatch={dispatch} />
         <SimulatedWeatherControls value={config.simulatedWeather} forecastFailed={forecastFailed} dispatch={dispatch} />
         <SpecialInstructions instructions={config.instructions} roads={roads} roadSource={roadSource} dispatch={dispatch} />
+        </fieldset>
       </div>
     </aside>
   )

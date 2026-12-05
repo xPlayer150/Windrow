@@ -102,7 +102,7 @@ export function SpecialInstructions({ instructions, roads, roadSource, dispatch 
           ))}
         </ul>
       ) : null}
-      <p className="mt-2 text-xs text-slate">Instructions apply when the clearing plan is generated.</p>
+      <p className="mt-2 text-xs text-slate">During a run, a change here replans from the current minute and keeps finished work.</p>
     </Section>
   )
 }

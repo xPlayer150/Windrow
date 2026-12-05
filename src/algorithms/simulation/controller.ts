@@ -68,6 +68,20 @@ export class SimulationController<T = unknown> {
     if (endMin > 0) this.startTimer()
   }
 
+  /**
+   * Swaps in a new payload (a replanned operation) without moving the clock. A running
+   * run keeps running; a finished run that gained work pauses so it can be resumed.
+   */
+  replace(payload: T, endMin: number): void {
+    if (this.state.status === 'idle') return
+    this.payload = payload
+    const { clockMin, status } = this.state
+    if (clockMin >= endMin) {
+      this.stopTimer()
+      this.set({ endMin, clockMin: endMin, status: 'complete' })
+    } else this.set({ endMin, status: status === 'complete' ? 'paused' : status })
+  }
+
   pause(): void {
     if (this.state.status !== 'running') return
     this.stopTimer()

@@ -1,23 +1,33 @@
 # Local data
 
-Windrow reads these files at runtime. None ship with the repo; the app
-reports each missing file and keeps working.
+Windrow reads these files at runtime. They are not committed: run
+
+    npm run fetch-data
+
+to download them (add `gtfs`, `busStops` or `facilities` to fetch one set).
+The app reports any missing file and keeps working.
 
 ## geographic/
 
-`<service-area-id>.roads.json`: a cached Overpass API response for the
-service area (for example `mississauga-city-centre.roads.json`).
-Without it, use **Load roads from OpenStreetMap** on the map to fetch live.
-To create the cache, run the query from `buildRoadQuery()` in
-`src/services/geographic/overpass.ts` at https://overpass-turbo.eu and
-export the raw JSON.
+- `roads.geojson` (optional, committable): your own road centrelines.
+  When present it replaces the City of Mississauga street centreline service.
+- `<service-area-id>.facilities.json`: hospitals, fire, ambulance and police
+  stations, schools, pharmacies, clinics and community services from
+  OpenStreetMap (Overpass). © OpenStreetMap contributors, ODbL.
+- `<service-area-id>.roads.json` (optional): a cached Overpass road response,
+  used only when the City service is unavailable.
 
 ## miway/
 
-- `gtfs/`: unzip MiWay's static GTFS feed here (`stops.txt`, `routes.txt`,
-  `trips.txt`, `shapes.txt`, `stop_times.txt`, `calendar.txt`).
-  Download: https://www.mississauga.ca/miway-transit/developer-download/
-- `bus-stop-assets.geojson`: the MiWay Asset Bus Stops layer exported as
-  GeoJSON (WGS84), from the City's `MiWay_Asset_Information` ArcGIS
-  feature service. Alternatively set `VITE_MIWAY_BUS_STOPS_URL` to the
-  layer URL to query it live.
+- `gtfs/`: MiWay's static GTFS feed, unzipped (`stops.txt`, `routes.txt`,
+  `trips.txt`, `shapes.txt`, `stop_times.txt`, `calendar_dates.txt`).
+  Source: https://www.mississauga.ca/miway-transit/developer-download/
+  (zip: https://www.miapp.ca/GTFS/google_transit.zip).
+- `bus-stop-assets.geojson`: the City's MiWay Asset Bus Stops layer
+  (`MiWay_Asset_Information/FeatureServer/0`) in WGS84. It records shelters
+  and accessibility but has no ridership field.
+
+Both MiWay datasets are published under the City of Mississauga Terms of Use,
+which allow use, modification and redistribution for any lawful purpose when
+the terms or their link are included:
+http://www5.mississauga.ca/research_catalogue/CityofMississauga_TermsofUse.pdf

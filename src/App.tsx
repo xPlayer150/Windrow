@@ -13,7 +13,9 @@ import { useOperationConfig } from './hooks/useOperationConfig'
 import { useCityStreets } from './hooks/useCityStreets'
 import { useClosedRoads } from './hooks/useClosedRoads'
 import { useFacilities } from './hooks/useFacilities'
+import { usePlan } from './hooks/usePlan'
 import { usePriorities } from './hooks/usePriorities'
+import { plowColor } from './components/fleet/plowColors'
 import { useRoadNetwork } from './hooks/useRoadNetwork'
 import { useTransitData } from './hooks/useTransitData'
 import { useWeather } from './hooks/useWeather'
@@ -36,8 +38,6 @@ export default function App() {
   const facilitiesState = useFacilities(area)
   const [selected, setSelected] = useState<{ areaId: string; segmentId: string } | null>(null)
 
-  // The optimization engine is the next build stage; until then no plan exists.
-  const simulationStatus: SimulationStatus = 'no_plan'
 
   const busStops = useMemo(() => transit.stops.filter((s) => inBBox(s.position, area.bbox)), [transit.stops, area.bbox])
   const network = roads.status === 'ready' ? roads.network : null
@@ -56,7 +56,14 @@ export default function App() {
   // Selection resets when the area changes; derived instead of cleared in an effect.
   const selectedSegmentId = selected?.areaId === area.id && network?.segments.has(selected.segmentId) ? selected.segmentId : null
   const selectSegment = useCallback((segmentId: string | null) => setSelected(segmentId ? { areaId: config.serviceAreaId, segmentId } : null), [config.serviceAreaId])
-  const alerts = deriveAlerts(config, weather, roads, transit)
+  const plan = usePlan(network, priority.result, config, closedNames)
+  const simulationStatus: SimulationStatus = plan && plan.routes.length > 0 ? 'ready' : 'no_plan'
+  const plowColors = useMemo(() => new Map(config.plows.map((p, i) => [p.id, plowColor(i)])), [config.plows])
+  const plowLabels = useMemo(() => new Map(config.plows.map((p) => [p.id, p.label])), [config.plows])
+  const [selectedPlow, setSelectedPlow] = useState<string | null>(null)
+  const selectedPlowId = selectedPlow && plan?.routes.some((r) => r.plowId === selectedPlow) ? selectedPlow : null
+  const selectPlow = useCallback((id: string) => setSelectedPlow((cur) => (cur === id ? null : id)), [])
+  const alerts = deriveAlerts(config, weather, roads, transit, plan)
 
   const handlePlaceDepot = useCallback(
     (position: LngLat) => {
@@ -121,6 +128,11 @@ export default function App() {
               closedRoads={closedRoads}
               placingDepot={placingDepot}
               onPlaceDepot={handlePlaceDepot}
+              plan={plan}
+              plowColors={plowColors}
+              plowLabels={plowLabels}
+              selectedPlowId={selectedPlowId}
+              onSelectPlow={selectPlow}
             />
             <RoadDataStatus state={roads} onFetchLive={fetchLive} />
             {network && selectedSegmentId ? (
@@ -137,11 +149,25 @@ export default function App() {
           <AnalyticsPanel
             weather={weather}
             simulatedWeather={config.simulatedWeather.enabled}
+            plan={plan}
             collapsed={collapsed.analytics}
             onToggleCollapsed={() => togglePanel('analytics')}
           />
         </main>
-        <FleetPanel config={config} alerts={alerts} dispatch={dispatch} collapsed={collapsed.fleet} onToggleCollapsed={() => togglePanel('fleet')} />
+        <FleetPanel
+          config={config}
+          alerts={alerts}
+          dispatch={dispatch}
+          plan={plan}
+          network={network}
+          priorities={priority.result?.priorities ?? null}
+          plowColors={plowColors}
+          selectedPlowId={selectedPlowId}
+          onSelectPlow={selectPlow}
+          onSelectSegment={selectSegment}
+          collapsed={collapsed.fleet}
+          onToggleCollapsed={() => togglePanel('fleet')}
+        />
       </div>
     </div>
   )

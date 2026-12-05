@@ -11,7 +11,7 @@ const OVERLAYS: { id: OverlayId; label: string }[] = [
   { id: 'roads', label: 'Road network' },
   { id: 'closedRoads', label: 'Closed roads' },
   { id: 'depots', label: 'Depots' },
-  { id: 'vehicles', label: 'Snowplows' },
+  { id: 'vehicles', label: 'Plow routes' },
   { id: 'busStops', label: 'Transit stops (MiWay)' },
   { id: 'facilities', label: 'Places' },
 ]

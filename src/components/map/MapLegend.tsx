@@ -22,10 +22,12 @@ interface MapLegendProps {
   /** Which road groups are drawn; null while the road layer is off. */
   roadGroups: Record<RoadGroup, boolean> | null
   onToggleRoadGroup: (id: RoadGroup) => void
+  /** Adds the plow route key once a plan exists. */
+  showRouteKey: boolean
 }
 
 /** Key for road colours, with live counts per tier. Tier rows double as show/hide toggles. */
-export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup }: MapLegendProps) {
+export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup, showRouteKey }: MapLegendProps) {
   const [open, setOpen] = useState(true)
   const noData = missing.filter((c) => c !== 'pedestrian')
 
@@ -68,6 +70,18 @@ export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup }
               <Line color={MAP_COLORS.cleared} />
               Cleared
             </li>
+            {showRouteKey ? (
+              <>
+                <li className="flex items-center gap-2 whitespace-nowrap px-1 py-0.5">
+                  <Line color="#1f6feb" />
+                  Plow clearing
+                </li>
+                <li className="flex items-center gap-2 whitespace-nowrap px-1 py-0.5">
+                  <Line color="#1f6feb" dashed thin />
+                  Plow travel only
+                </li>
+              </>
+            ) : null}
           </ul>
           {tierCounts ? (
             <p className="mt-2 max-w-[17rem] border-t border-ice px-1 pt-1.5 text-slate">

@@ -1,21 +1,31 @@
 import { lazy, Suspense } from 'react'
 import type { WeatherLoadState } from '../../types/weather'
+import type { ClearingPlan } from '../../types/plan'
+import { formatDuration, formatKm, formatPct } from '../../utils/format'
 import { PanelToggle } from '../common/PanelToggle'
 import { SourceTag } from '../common/SourceTag'
 
 // Recharts is the heaviest dependency; load it after the map shell renders.
 const ForecastChart = lazy(() => import('./ForecastChart').then((m) => ({ default: m.ForecastChart })))
 
-const METRICS = ['Completion', 'Distance travelled', 'Est. duration', 'Priority coverage', 'Fleet utilization'] as const
 
 interface AnalyticsPanelProps {
   weather: WeatherLoadState
   simulatedWeather: boolean
+  plan: ClearingPlan | null
   collapsed: boolean
   onToggleCollapsed: () => void
 }
 
-export function AnalyticsPanel({ weather, simulatedWeather, collapsed, onToggleCollapsed }: AnalyticsPanelProps) {
+export function AnalyticsPanel({ weather, simulatedWeather, plan, collapsed, onToggleCollapsed }: AnalyticsPanelProps) {
+  const t = plan && plan.routes.length ? plan.totals : null
+  const metrics: [string, string, string?][] = [
+    ['Segments assigned', t ? `${t.assignedSegments.toLocaleString()} of ${t.requiredSegments.toLocaleString()}` : '—'],
+    ['Distance travelled', t ? formatKm(t.serviceDistanceM + t.deadheadDistanceM) : '—', t ? `${formatKm(t.deadheadDistanceM)} of it travel only` : undefined],
+    ['Est. time to clear all', t ? formatDuration(t.completionMin) : '—'],
+    ['Priority coverage', t ? formatPct(t.priorityCoverage) : '—', 'Share of total priority that is assigned'],
+    ['Fleet utilization', t ? formatPct(t.utilization) : '—', 'Clearing time over total plow time'],
+  ]
   if (collapsed) {
     return (
       <section aria-label="Operation analytics" className="flex h-9 shrink-0 items-center gap-2 border-t border-ice bg-white px-3">
@@ -34,10 +44,10 @@ export function AnalyticsPanel({ weather, simulatedWeather, collapsed, onToggleC
       <div className="border-r border-ice px-4 py-3">
         <h2 className="mb-2 text-[13px] font-semibold">Operation metrics</h2>
         <dl className="space-y-1.5">
-          {METRICS.map((m) => (
-            <div key={m} className="flex items-center justify-between text-sm">
-              <dt className="text-slate">{m}</dt>
-              <dd className="tabular-nums text-steel">—</dd>
+          {metrics.map(([label, value, hint]) => (
+            <div key={label} className="flex items-center justify-between text-sm" title={hint}>
+              <dt className="text-slate">{label}</dt>
+              <dd className={`tabular-nums ${t ? 'font-medium text-navy' : 'text-steel'}`}>{value}</dd>
             </div>
           ))}
         </dl>

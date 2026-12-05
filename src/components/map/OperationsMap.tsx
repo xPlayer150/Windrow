@@ -10,6 +10,8 @@ import type { BusStop } from '../../types/transit'
 import type { StreetLines } from '../../services/geographic/cityStreets'
 import { depotIcon, sampleDepotIcon } from './depotIcon'
 import { MapLegend } from './MapLegend'
+import { RouteLayer } from './RouteLayer'
+import type { ClearingPlan } from '../../types/plan'
 import { LayerPanel, type OverlayId } from './LayerPanel'
 import { BASEMAPS, DEFAULT_BASEMAP, MAP_COLORS, PRIORITY_COLORS, type BasemapId } from './mapStyle'
 import { ALL_ROAD_GROUPS, DEFAULT_FACILITY_KINDS, type RoadGroup } from './highlight'
@@ -32,6 +34,11 @@ interface OperationsMapProps {
   missing: PriorityCriterion[]
   placingDepot: boolean
   onPlaceDepot: (position: LngLat) => void
+  plan: ClearingPlan | null
+  plowColors: Map<string, string>
+  plowLabels: Map<string, string>
+  selectedPlowId: string | null
+  onSelectPlow: (id: string) => void
 }
 
 type SegmentProps = { id: string; name: string | null; roadClass: string; required: boolean }
@@ -149,6 +156,11 @@ function OperationsMapInner({
   missing,
   placingDepot,
   onPlaceDepot,
+  plan,
+  plowColors,
+  plowLabels,
+  selectedPlowId,
+  onSelectPlow,
 }: OperationsMapProps) {
   const boundary = useMemo(() => area.boundary.map(([lng, lat]) => [lat, lng] as [number, number]), [area])
   const [basemapId, setBasemapId] = useState<BasemapId>(DEFAULT_BASEMAP)
@@ -180,7 +192,7 @@ function OperationsMapInner({
   if (!network) empty.roads = 'Not loaded'
   if (busStops.length === 0) empty.busStops = 'No data'
   if (facilitiesNote) empty.facilities = facilitiesNote
-  empty.vehicles = 'No plan yet'
+  if (!plan || plan.routes.length === 0) empty.vehicles = 'No plan yet'
   if (!closedRoads || closedRoads.features.length === 0) empty.closedRoads = 'None'
 
   return (
@@ -209,6 +221,10 @@ function OperationsMapInner({
               </Marker>
             ))
           : null}
+
+        {visible.vehicles && network && plan ? (
+          <RouteLayer network={network} plan={plan} colors={plowColors} labels={plowLabels} selectedPlowId={selectedPlowId} onSelectPlow={onSelectPlow} />
+        ) : null}
 
         {visible.closedRoads && closedRoads ? <ClosedRoadLayer lines={closedRoads} /> : null}
 
@@ -251,7 +267,7 @@ function OperationsMapInner({
         facilityCounts={facilityCounts}
         onToggleFacilityKind={toggleFacilityKind}
       />
-      <MapLegend tierCounts={tierCounts} missing={missing} roadGroups={visible.roads ? roadGroups : null} onToggleRoadGroup={toggleRoadGroup} />
+      <MapLegend tierCounts={tierCounts} missing={missing} roadGroups={visible.roads ? roadGroups : null} onToggleRoadGroup={toggleRoadGroup} showRouteKey={visible.vehicles && !!plan?.routes.length} />
 
       {placingDepot ? (
         <div className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-md bg-navy px-3 py-1.5 text-sm text-white shadow">

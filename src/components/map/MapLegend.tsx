@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactNode, memo } from 'react'
 import { plowColor } from '../fleet/plowColors'
 import { CRITERION_LABELS } from '../../algorithms/priority/weights'
 import type { PriorityCriterion, PriorityTier } from '../../types/priority'
@@ -40,7 +40,7 @@ interface MapLegendProps {
  * Map key and view switch. "Priority" colours every road by its tier (tier rows double as
  * show/hide toggles); "Plow routes" colours roads by the plow assigned to clear them.
  */
-export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup, hasRoutes, view, onViewChange }: MapLegendProps) {
+function MapLegendInner({ tierCounts, missing, roadGroups, onToggleRoadGroup, hasRoutes, view, onViewChange }: MapLegendProps) {
   // Start folded on phones, where the key would cover most of the map.
   const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640)
   const noData = missing.filter((c) => c !== 'pedestrian')
@@ -140,9 +140,6 @@ export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup, 
                 {keyRow(<Line color={MAP_COLORS.cleared} />, 'Cleared in the simulation')}
                 {keyRow(<Line color={MAP_COLORS.blocked} dashed />, 'Closed')}
               </ul>
-              <p className="mt-1.5 border-t border-ice px-1 pt-1.5 leading-snug text-slate">
-                Click a route to follow that plow. Switch to Priority to inspect a road.
-              </p>
             </>
           )}
         </div>
@@ -150,3 +147,5 @@ export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup, 
     </div>
   )
 }
+
+export const MapLegend = memo(MapLegendInner)

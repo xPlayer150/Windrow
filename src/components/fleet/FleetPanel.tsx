@@ -1,5 +1,5 @@
 import { AlertTriangle, FileDown, Info, OctagonAlert } from 'lucide-react'
-import type { Dispatch, ReactNode } from 'react'
+import { memo, type Dispatch, type ReactNode } from 'react'
 import type { PriorityExplanation } from '../../algorithms/priority/score'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { RoadNetwork } from '../../types/geo'
@@ -57,8 +57,27 @@ interface FleetPanelProps {
   canChangeAvailability?: boolean
 }
 
-export function FleetPanel(props: FleetPanelProps) {
-  const { config, alerts, dispatch, plan, network, priorities, plowColors, selectedPlowId, onSelectPlow, onSelectSegment, simulation, collapsed, onToggleCollapsed, onDownloadMaps, exportingMaps, runExtras, canChangeAvailability = true, fill = false } = props
+function FleetPanelInner(props: FleetPanelProps) {
+  const {
+    config,
+    alerts,
+    dispatch,
+    plan,
+    network,
+    priorities,
+    plowColors,
+    selectedPlowId,
+    onSelectPlow,
+    onSelectSegment,
+    simulation,
+    collapsed,
+    onToggleCollapsed,
+    onDownloadMaps,
+    exportingMaps,
+    runExtras,
+    canChangeAvailability = true,
+    fill = false,
+  } = props
   if (collapsed && !fill) {
     const critical = alerts.filter((a) => a.level === 'critical').length
     return <CollapsedRail side="right" label={critical ? `Fleet · ${critical} alert${critical > 1 ? 's' : ''}` : 'Fleet'} onToggle={onToggleCollapsed} />
@@ -74,7 +93,10 @@ export function FleetPanel(props: FleetPanelProps) {
   const vehicles = new Map(simulation?.vehicles.map((v) => [v.plowId, v]) ?? [])
 
   return (
-    <aside aria-label="Fleet operations" className={fill ? 'flex min-h-0 w-full flex-1 flex-col bg-white' : 'flex w-[292px] shrink-0 flex-col border-l border-ice bg-white xl:w-[320px]'}>
+    <aside
+      aria-label="Fleet operations"
+      className={fill ? 'flex min-h-0 w-full flex-1 flex-col bg-white' : 'flex w-[292px] shrink-0 flex-col border-l border-ice bg-white xl:w-[320px]'}
+    >
       <div className="flex items-center justify-between border-b border-ice py-2.5 pl-2 pr-4">
         {fill ? <span /> : <PanelToggle side="right" collapsed={false} label="Fleet panel" onToggle={onToggleCollapsed} />}
         <h2 className="text-[15px] font-semibold">Fleet</h2>
@@ -130,11 +152,6 @@ export function FleetPanel(props: FleetPanelProps) {
                     >
                       <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r ? plowColors.get(p.id) : '#c5ced9' }} aria-hidden="true" />
                       <span className="font-medium">{p.label}</span>
-                      <span className="min-w-0 flex-1 truncate text-xs text-slate">
-                        {r
-                          ? `${r.servicedSegmentIds.length} segments · ${formatKm(r.serviceDistanceM)} · ${formatDuration(r.returnMin)}`
-                          : (depotName.get(p.depotId) ?? 'No depot')}
-                      </span>
                     </button>
                     <button
                       type="button"
@@ -145,29 +162,45 @@ export function FleetPanel(props: FleetPanelProps) {
                         !canChangeAvailability
                           ? 'Your role can’t change plow availability'
                           : simulation
-                          ? p.available
-                            ? 'Take out of service now. Its remaining roads go to other plows.'
-                            : 'Return to service now. The plan is rebuilt to include it.'
-                          : p.available
-                            ? 'Mark unavailable'
-                            : 'Mark available'
+                            ? p.available
+                              ? 'Take out of service now. Its remaining roads go to other plows.'
+                              : 'Return to service now. The plan is rebuilt to include it.'
+                            : p.available
+                              ? 'Mark unavailable'
+                              : 'Mark available'
                       }
                       className={`shrink-0 rounded px-1.5 py-0.5 text-xs enabled:hover:bg-white disabled:opacity-60 ${p.available ? 'text-slate' : 'font-medium text-blocked'}`}
                     >
                       {p.available ? 'Available' : 'Unavailable'}
                     </button>
                   </div>
+                  <p className="-mt-1 px-2 pb-1.5 pl-[26px] text-xs text-slate">
+                    {r
+                      ? `${r.servicedSegmentIds.length} segments · ${formatKm(r.serviceDistanceM)} · ${formatDuration(r.returnMin)}`
+                      : (depotName.get(p.depotId) ?? 'No depot')}
+                  </p>
                   {v ? (
                     <div className="px-2 pb-2 pl-[26px]">
                       <div className="mb-1 flex items-center justify-between text-xs text-slate">
-                        <span className={v.status === 'clearing' ? 'font-medium text-navy' : v.status === 'unavailable' ? 'font-medium text-blocked' : undefined}>{VEHICLE_STATUS_LABEL[v.status]}</span>
+                        <span
+                          className={v.status === 'clearing' ? 'font-medium text-navy' : v.status === 'unavailable' ? 'font-medium text-blocked' : undefined}
+                        >
+                          {VEHICLE_STATUS_LABEL[v.status]}
+                        </span>
                         <span className="tabular-nums">
-                          {v.status === 'unavailable' ? `${v.clearedCount} cleared before stopping` : `${v.clearedCount}/${v.assignedCount} · ${formatPct(v.completion)}`}
-                          {v.status === 'done' || v.status === 'returning' || v.status === 'unavailable' ? '' : ` · ${formatDuration(Math.max(0, v.clearingDoneMin - simulation!.clockMin))} left`}
+                          {v.status === 'unavailable'
+                            ? `${v.clearedCount} cleared before stopping`
+                            : `${v.clearedCount}/${v.assignedCount} · ${formatPct(v.completion)}`}
+                          {v.status === 'done' || v.status === 'returning' || v.status === 'unavailable'
+                            ? ''
+                            : ` · ${formatDuration(Math.max(0, v.clearingDoneMin - simulation!.clockMin))} left`}
                         </span>
                       </div>
                       <div className="h-1 overflow-hidden rounded-full bg-frost">
-                        <div className="h-full" style={{ width: v.status === 'unavailable' ? 0 : `${v.completion * 100}%`, background: plowColors.get(p.id) }} />
+                        <div
+                          className="h-full"
+                          style={{ width: v.status === 'unavailable' ? 0 : `${v.completion * 100}%`, background: plowColors.get(p.id) }}
+                        />
                       </div>
                     </div>
                   ) : null}
@@ -179,7 +212,13 @@ export function FleetPanel(props: FleetPanelProps) {
 
         <Section
           title="Assigned road segments"
-          aside={selected ? `${selectedLabel} · ${selected.servicedSegmentIds.length}` : plan ? `${plan.totals.assignedSegments} of ${plan.totals.requiredSegments}` : undefined}
+          aside={
+            selected
+              ? `${selectedLabel} · ${selected.servicedSegmentIds.length}`
+              : plan
+                ? `${plan.totals.assignedSegments} of ${plan.totals.requiredSegments}`
+                : undefined
+          }
         >
           {!plan || plan.routes.length === 0 ? (
             <p className="text-sm text-slate">No plan yet. A plan is built once roads load and at least one plow is available.</p>
@@ -208,30 +247,37 @@ export function FleetPanel(props: FleetPanelProps) {
               </dl>
             </div>
           ) : (
-            <SegmentList route={selected} network={network} priorities={priorities} onSelectSegment={onSelectSegment} cleared={simulation?.clearedSegmentIds ?? null} />
+            <SegmentList
+              route={selected}
+              network={network}
+              priorities={priorities}
+              onSelectSegment={onSelectSegment}
+              cleared={simulation?.clearedSegmentIds ?? null}
+              clearedCount={simulation?.clearedCount ?? -1}
+            />
           )}
         </Section>
 
         <Section title="Alerts" aside={alerts.length || undefined}>
-          {alerts.length === 0 ? (
-            <p className="text-sm text-slate">No alerts.</p>
-          ) : (
-            <ul className="space-y-2">
-              {alerts.map((a) => (
-                <li key={a.id} className="flex gap-2 text-sm">
-                  {ALERT_ICON[a.level]}
-                  <span>{a.message}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <AlertList alerts={alerts} />
         </Section>
       </div>
     </aside>
   )
 }
 
-function SegmentList({
+// Re-renders only when the cleared count changes, not on every simulation tick.
+const SegmentList = memo(
+  SegmentListInner,
+  (a, b) =>
+    a.route === b.route &&
+    a.network === b.network &&
+    a.priorities === b.priorities &&
+    a.onSelectSegment === b.onSelectSegment &&
+    a.clearedCount === b.clearedCount,
+)
+
+function SegmentListInner({
   route,
   network,
   priorities,
@@ -243,6 +289,7 @@ function SegmentList({
   priorities: Map<string, PriorityExplanation> | null
   onSelectSegment: (id: string) => void
   cleared: ReadonlySet<string> | null
+  clearedCount: number
 }) {
   const steps = route.steps.filter((s) => s.kind === 'service')
   const shown = steps.slice(0, SEGMENT_LIST_LIMIT)
@@ -282,3 +329,19 @@ function SegmentList({
     </div>
   )
 }
+
+const AlertList = memo(function AlertList({ alerts }: { alerts: FleetPanelProps['alerts'] }) {
+  if (alerts.length === 0) return <p className="text-sm text-slate">No alerts.</p>
+  return (
+    <ul className="space-y-2">
+      {alerts.map((a) => (
+        <li key={a.id} className="flex gap-2 text-sm">
+          {ALERT_ICON[a.level]}
+          <span>{a.message}</span>
+        </li>
+      ))}
+    </ul>
+  )
+})
+
+export const FleetPanel = memo(FleetPanelInner)

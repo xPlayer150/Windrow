@@ -29,10 +29,11 @@ import { plowColor } from './components/fleet/plowColors'
 import { useRoadNetwork } from './hooks/useRoadNetwork'
 import { useTransitData } from './hooks/useTransitData'
 import { useWeather } from './hooks/useWeather'
+import { useThrottledValue } from './hooks/useThrottledValue'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { MobileTabs, type MobileTab } from './components/dashboard/MobileTabs'
 import type { LngLat, RoadNetwork } from './types/geo'
-import type { PriorityTier } from './types/priority'
+import type { PriorityCriterion, PriorityTier } from './types/priority'
 import type { SimulationStatus } from './types/simulation'
 import { roadTypeLabel, toDisplayName } from './services/geographic/cityStreets'
 import { inBBox } from './utils/geo'
@@ -44,6 +45,8 @@ const ROAD_CREDIT: Record<RoadNetwork['source'], string> = {
   geojson: 'supplied GeoJSON file',
   sample: 'sample grid, not real streets',
 }
+
+const NO_MISSING: PriorityCriterion[] = []
 
 export default function App() {
   const { profile } = useAuth()
@@ -58,6 +61,11 @@ export default function App() {
     analytics: false,
   })
   const togglePanel = useCallback((panel: 'setup' | 'fleet' | 'analytics') => setCollapsed((c) => ({ ...c, [panel]: !c[panel] })), [])
+  // Stable handlers so memoized panels skip re-rendering on every simulation tick.
+  const toggleSetup = useCallback(() => togglePanel('setup'), [togglePanel])
+  const toggleFleet = useCallback(() => togglePanel('fleet'), [togglePanel])
+  const toggleAnalytics = useCallback(() => togglePanel('analytics'), [togglePanel])
+  const account = useMemo(() => <UserMenu />, [])
   const area = getServiceArea(config.serviceAreaId)
 
   const { weather, retry: retryWeather } = useWeather(area.center[0], area.center[1])
@@ -104,6 +112,8 @@ export default function App() {
   // Comparison plan for the cost panel; skipped while the panel is collapsed to save the work.
   const baselinePlan = usePlan(collapsed.analytics ? null : network, priority.result, config, closedNames, 'baseline')
   const sim = useSimulation(network, livePlan)
+  // The map moves on every tick; the side panels redraw at most four times a second while running.
+  const panelSnapshot = useThrottledValue(sim.snapshot, sim.playback.status === 'running', 250)
   // While a run is active the plan is the one built at Start plus any replans; otherwise it follows the live inputs.
   const plan = sim.plan
 
@@ -234,7 +244,7 @@ export default function App() {
       setExporting(false)
     }
   }, [network, plan, priority.result, area, config.plows, config.depots, plowColors])
-  const alerts = deriveAlerts(config, weather, roads, transit, plan)
+  const alerts = useMemo(() => deriveAlerts(config, weather, roads, transit, plan), [config, weather, roads, transit, plan])
 
   const handlePlaceDepot = useCallback(
     (position: LngLat) => {
@@ -252,6 +262,17 @@ export default function App() {
     [dispatch],
   )
 
+  const runExtras = useMemo(
+    () =>
+      sim.active && canIncidents ? (
+        <>
+          <IncidentControls config={config} dispatch={dispatch} roads={roadOptions} placingArea={placingArea} onTogglePlacingArea={togglePlacingArea} />
+          <PlanChanges history={sim.history} />
+        </>
+      ) : null,
+    [sim.active, sim.history, canIncidents, config, dispatch, roadOptions, placingArea, togglePlacingArea],
+  )
+
   const fleetBadge = alerts.filter((a) => a.level === 'critical').length
 
   const setupPanel = (fill: boolean) => (
@@ -264,7 +285,7 @@ export default function App() {
       roads={roadOptions}
       roadSource={roadSource}
       collapsed={collapsed.setup}
-      onToggleCollapsed={() => togglePanel('setup')}
+      onToggleCollapsed={toggleSetup}
       readOnly={!canEdit}
       fill={fill}
       onServiceAreaChange={handleAreaChange}
@@ -276,14 +297,7 @@ export default function App() {
       onDownloadMaps={downloadMaps}
       exportingMaps={exporting}
       canChangeAvailability={canIncidents}
-      runExtras={
-        sim.active && canIncidents ? (
-          <>
-            <IncidentControls config={config} dispatch={dispatch} roads={roadOptions} placingArea={placingArea} onTogglePlacingArea={togglePlacingArea} />
-            <PlanChanges history={sim.history} />
-          </>
-        ) : null
-      }
+      runExtras={runExtras}
       alerts={alerts}
       dispatch={dispatch}
       plan={plan}
@@ -293,9 +307,9 @@ export default function App() {
       selectedPlowId={selectedPlowId}
       onSelectPlow={selectPlow}
       onSelectSegment={selectSegment}
-      simulation={sim.snapshot}
+      simulation={panelSnapshot}
       collapsed={collapsed.fleet}
-      onToggleCollapsed={() => togglePanel('fleet')}
+      onToggleCollapsed={toggleFleet}
       fill={fill}
     />
   )
@@ -305,9 +319,9 @@ export default function App() {
       simulatedWeather={config.simulatedWeather.enabled}
       plan={plan}
       baselinePlan={baselinePlan}
-      simulation={sim.snapshot}
+      simulation={panelSnapshot}
       collapsed={collapsed.analytics}
-      onToggleCollapsed={() => togglePanel('analytics')}
+      onToggleCollapsed={toggleAnalytics}
       fill={fill}
     />
   )
@@ -330,7 +344,7 @@ export default function App() {
                 : null
         }
         tierCounts={priority.result?.tierCounts ?? null}
-        missing={priority.result?.missing ?? []}
+        missing={priority.result?.missing ?? NO_MISSING}
         depots={config.depots}
         busStops={busStops}
         closedRoads={closedRoads}
@@ -378,7 +392,7 @@ export default function App() {
         onResume={sim.resume}
         onReset={resetRun}
         onSpeedChange={sim.setSpeed}
-        account={<UserMenu />}
+        account={account}
       />
       {wide ? (
         <div className="flex min-h-0 flex-1">

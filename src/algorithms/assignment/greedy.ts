@@ -55,6 +55,7 @@ export interface PlanInput {
 }
 
 interface Task {
+  index: number
   id: string
   a: number
   b: number
@@ -105,7 +106,7 @@ export function planRoutes(input: PlanInput): ClearingPlan {
     const a = g.nodeIndex.get(s.fromNodeId)
     const b = g.nodeIndex.get(s.toNodeId)
     if (a === undefined || b === undefined) continue
-    tasks.push({ id: s.id, a, b, lengthM: s.lengthMeters, op: input.priority.get(s.id) ?? 0 })
+    tasks.push({ index: 0, id: s.id, a, b, lengthM: s.lengthMeters, op: input.priority.get(s.id) ?? 0 })
   }
   // 2. Priority order: the tie-break order for equal scores.
   tasks.sort((x, y) => y.op - x.op || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
@@ -140,6 +141,23 @@ export function planRoutes(input: PlanInput): ClearingPlan {
     vehicles.push({ plow, depotId: depot.id, depotNode, node: startNode, clock, steps: route.steps, route, done: false })
   }
 
+  // Tasks touching each node, for scoring during the search.
+  tasks.forEach((t, i) => (t.index = i))
+  const nodeTaskStart = new Int32Array(g.nodeIds.length + 1)
+  for (const t of tasks) {
+    nodeTaskStart[t.a + 1]++
+    if (t.b !== t.a) nodeTaskStart[t.b + 1]++
+  }
+  for (let i = 0; i < g.nodeIds.length; i++) nodeTaskStart[i + 1] += nodeTaskStart[i]
+  const nodeTasks: Task[] = new Array(nodeTaskStart[g.nodeIds.length])
+  const fillAt = nodeTaskStart.slice(0, g.nodeIds.length)
+  for (const t of tasks) {
+    nodeTasks[fillAt[t.a]++] = t
+    if (t.b !== t.a) nodeTasks[fillAt[t.b]++] = t
+  }
+  const seen = new Int32Array(tasks.length)
+  let round = 0
+
   // 4. Greedy loop. `remaining` keeps priority order; assigned tasks are removed, so none is assigned twice.
   const remaining = new Set(tasks)
   while (remaining.size > 0) {
@@ -147,22 +165,35 @@ export function planRoutes(input: PlanInput): ClearingPlan {
     for (const c of vehicles) if (!c.done && (!v || c.clock < v.clock || (c.clock === v.clock && c.plow.id < v.plow.id))) v = c
     if (!v) break
 
-    const sp = dijkstra(g, v.node)
-    let best: Task | null = null
-    let bestScore = -Infinity
-    let bestEntry = -1
-    for (const t of remaining) {
-      const da = sp.dist[t.a]
-      const db = sp.dist[t.b]
-      const d = Math.min(da, db)
-      if (!Number.isFinite(d)) continue
-      const score = t.op - params.detourPenaltyPerMin * minutes(d, v.plow.travelSpeedKmh)
-      if (score > bestScore || (score === bestScore && best && (t.op > best.op || (t.op === best.op && t.id < best.id)))) {
-        best = t
-        bestScore = score
-        bestEntry = da <= db ? t.a : t.b
+    // Search outward from the plow, scoring each task when its nearer end is reached. Tasks are in
+    // priority order, so the first remaining one has the highest score any task could still get.
+    // Once even that score, reduced by the detour to the current search radius, is below the best
+    // found, no farther task can win and the search stops. Same choice as scoring every task.
+    const plow = v.plow
+    const first = remaining.values().next().value as Task
+    const maxOp = first.op
+    const penalty = params.detourPenaltyPerMin
+    const pick: { task: Task | null; score: number } = { task: null, score: -Infinity }
+    round++
+    const sp = dijkstra(g, v.node, (u, du) => {
+      // The first remaining task wins every tie, so once it is picked nothing farther can beat it.
+      if (pick.task === first || (pick.task && penalty > 0 && maxOp - penalty * minutes(du, plow.travelSpeedKmh) < pick.score)) return true
+      for (let k = nodeTaskStart[u]; k < nodeTaskStart[u + 1]; k++) {
+        const t = nodeTasks[k]
+        if (seen[t.index] === round || !remaining.has(t)) continue
+        seen[t.index] = round
+        const score = t.op - penalty * minutes(du, plow.travelSpeedKmh)
+        const b = pick.task
+        if (score > pick.score || (score === pick.score && b && (t.op > b.op || (t.op === b.op && t.id < b.id)))) {
+          pick.task = t
+          pick.score = score
+        }
       }
-    }
+      return false
+    })
+    const best = pick.task
+    // The winner's nearer end is settled, so its distance is final; ties go to end a, as before.
+    const bestEntry = best ? (sp.dist[best.a] <= sp.dist[best.b] ? best.a : best.b) : -1
     if (!best) {
       // Nothing left this plow can reach; others may still reach the rest.
       v.done = true

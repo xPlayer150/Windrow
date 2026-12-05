@@ -1,5 +1,5 @@
 import { ChevronDown, Layers } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactNode, memo } from 'react'
 import type { FacilityKind } from '../../types/geo'
 import { FACILITY_KINDS, ROAD_GROUPS, type RoadGroup } from './highlight'
 import { BASEMAPS, MAP_COLORS, PRIORITY_COLORS, type BasemapId } from './mapStyle'
@@ -43,18 +43,15 @@ function SubList({ disabled, children }: { disabled: boolean; children: ReactNod
 }
 
 /** Map style, layer visibility, and which road tiers and places to highlight. */
-export function LayerPanel(props: LayerPanelProps) {
+function LayerPanelInner(props: LayerPanelProps) {
   const { basemap, onBasemapChange, visible, onToggle, empty } = props
   const [open, setOpen] = useState(false)
 
   return (
-    <div className={`absolute right-3 top-3 z-[500] flex max-h-[calc(100%-1.5rem)] flex-col ${open ? 'w-60' : ''} rounded-md border border-ice bg-white/95 text-xs text-navy shadow-sm`}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full shrink-0 items-center gap-2 px-3 py-2 font-semibold"
-      >
+    <div
+      className={`absolute right-3 top-3 z-[500] flex max-h-[calc(100%-1.5rem)] flex-col ${open ? 'w-60' : ''} rounded-md border border-ice bg-white/95 text-xs text-navy shadow-sm`}
+    >
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full shrink-0 items-center gap-2 px-3 py-2 font-semibold">
         <Layers className="h-3.5 w-3.5" aria-hidden="true" />
         <span className={open ? '' : 'sr-only sm:not-sr-only'}>Map layers</span>
         <ChevronDown className={`ml-auto h-3.5 w-3.5 text-slate transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
@@ -94,7 +91,13 @@ export function LayerPanel(props: LayerPanelProps) {
                       {ROAD_GROUPS.map((g) => (
                         <li key={g.id}>
                           <label className="flex cursor-pointer items-center gap-2 py-0.5">
-                            <input type="checkbox" checked={props.roadGroups[g.id]} disabled={!visible.roads} onChange={() => props.onToggleRoadGroup(g.id)} className={box} />
+                            <input
+                              type="checkbox"
+                              checked={props.roadGroups[g.id]}
+                              disabled={!visible.roads}
+                              onChange={() => props.onToggleRoadGroup(g.id)}
+                              className={box}
+                            />
                             <span
                               className="h-1 w-3 rounded-full"
                               style={{ background: g.id === 'unscored' ? MAP_COLORS.unscored : PRIORITY_COLORS[g.id] }}
@@ -135,3 +138,5 @@ export function LayerPanel(props: LayerPanelProps) {
     </div>
   )
 }
+
+export const LayerPanel = memo(LayerPanelInner)

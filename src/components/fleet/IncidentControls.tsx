@@ -1,5 +1,5 @@
 import { CloudSnow, MapPin, Minus, Plus, RefreshCw, TriangleAlert, X } from 'lucide-react'
-import { useEffect, useState, type Dispatch } from 'react'
+import { useEffect, useState, type Dispatch, memo } from 'react'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { IncidentKind, OperationConfig, ReplanRecord } from '../../types/operation'
 import { formatSimClock } from '../../utils/format'
@@ -19,7 +19,7 @@ interface IncidentControlsProps {
 const SNOW_STEP = 2
 
 /** Mid-run incidents. Each one replans from the current minute; finished work is kept. */
-export function IncidentControls({ config, dispatch, roads, placingArea, onTogglePlacingArea }: IncidentControlsProps) {
+function IncidentControlsInner({ config, dispatch, roads, placingArea, onTogglePlacingArea }: IncidentControlsProps) {
   const [action, setAction] = useState<RoadAction>('close_road')
   const [road, setRoad] = useState('')
   const [formKey, setFormKey] = useState(0)
@@ -49,7 +49,12 @@ export function IncidentControls({ config, dispatch, roads, placingArea, onToggl
           </select>
           <RoadCombobox key={formKey} options={roads} value={road} onChange={setRoad} placeholder={roads.length ? 'Search roads' : 'No roads yet'} />
         </div>
-        <button type="button" onClick={apply} disabled={!road.trim()} className="h-8 w-full rounded-md bg-navy px-3 text-sm font-medium text-white disabled:opacity-40">
+        <button
+          type="button"
+          onClick={apply}
+          disabled={!road.trim()}
+          className="h-8 w-full rounded-md bg-navy px-3 text-sm font-medium text-white disabled:opacity-40"
+        >
           {action === 'close_road' ? 'Close road and replan' : 'Prioritize road and replan'}
         </button>
         <button
@@ -67,14 +72,25 @@ export function IncidentControls({ config, dispatch, roads, placingArea, onToggl
             Snowfall <span className="font-semibold tabular-nums">{rate} cm/h</span>
             <span className="ml-1 text-xs text-slate">{w.enabled ? 'simulated' : 'off'}</span>
           </span>
-          <button type="button" onClick={() => setRate(rate - SNOW_STEP)} disabled={rate <= 0} className="rounded p-1 enabled:hover:bg-frost disabled:opacity-40" aria-label={`Decrease snowfall by ${SNOW_STEP} cm/h`}>
+          <button
+            type="button"
+            onClick={() => setRate(rate - SNOW_STEP)}
+            disabled={rate <= 0}
+            className="rounded p-1 enabled:hover:bg-frost disabled:opacity-40"
+            aria-label={`Decrease snowfall by ${SNOW_STEP} cm/h`}
+          >
             <Minus className="h-3.5 w-3.5" />
           </button>
-          <button type="button" onClick={() => setRate(rate + SNOW_STEP)} disabled={rate >= 10} className="rounded p-1 enabled:hover:bg-frost disabled:opacity-40" aria-label={`Increase snowfall by ${SNOW_STEP} cm/h`}>
+          <button
+            type="button"
+            onClick={() => setRate(rate + SNOW_STEP)}
+            disabled={rate >= 10}
+            className="rounded p-1 enabled:hover:bg-frost disabled:opacity-40"
+            aria-label={`Increase snowfall by ${SNOW_STEP} cm/h`}
+          >
             <Plus className="h-3.5 w-3.5" />
           </button>
         </div>
-        <p className="text-xs text-slate">To take a plow out of service, click Available next to it below.</p>
       </div>
     </Section>
   )
@@ -91,7 +107,7 @@ const INCIDENT_LABEL: Record<IncidentKind, string> = {
 }
 
 /** Why the plan changed, newest first. */
-export function PlanChanges({ history }: { history: ReplanRecord[] }) {
+function PlanChangesInner({ history }: { history: ReplanRecord[] }) {
   if (history.length === 0) return null
   return (
     <Section title="Plan changes" aside={history.length}>
@@ -154,10 +170,19 @@ export function ReplanToast({ history }: { history: ReplanRecord[] }) {
           </p>
           <p className="mt-0.5 text-[13px] leading-snug text-slate">{latest.explanation[0]}</p>
         </div>
-        <button type="button" onClick={() => setDismissed(latest.revision)} aria-label="Dismiss" className="-mr-1 rounded p-0.5 text-steel hover:bg-frost hover:text-navy">
+        <button
+          type="button"
+          onClick={() => setDismissed(latest.revision)}
+          aria-label="Dismiss"
+          className="-mr-1 rounded p-0.5 text-steel hover:bg-frost hover:text-navy"
+        >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </div>
   )
 }
+
+export const IncidentControls = memo(IncidentControlsInner)
+
+export const PlanChanges = memo(PlanChangesInner)

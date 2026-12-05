@@ -1,10 +1,32 @@
-/** Windrow logomark: snow ridges with the cleared lane beneath. */
-export function WindrowMark({ className = 'h-7 w-7' }: { className?: string }) {
+import { BRAND, LETTERS, LOGO_BOX, MARK_BOX, MARK_INK, MARK_SKY } from './logoPaths'
+
+interface LogoProps {
+  className?: string
+  /** 'dark' draws the ink in white for dark backgrounds. */
+  on?: 'light' | 'dark'
+}
+
+/** Windrow logo: the mark plus the WINDROW wordmark. */
+export function WindrowLogo({ className = 'h-5 w-auto', on = 'dark' }: LogoProps) {
+  const ink = on === 'dark' ? BRAND.white : BRAND.navy
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-      <rect width="32" height="32" rx="7" fill="#1c3050" />
-      <path d="M6 22 L13 10 L16 16 L19 10 L26 22" fill="none" stroke="#f4f7fa" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M5 25.5 H27" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
+    <svg viewBox={`${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.w} ${LOGO_BOX.h}`} className={className} role="img" aria-label="Windrow">
+      {MARK_SKY.map((d) => <path key={d} d={d} fill={BRAND.sky} />)}
+      {MARK_INK.map((d) => <path key={d} d={d} fill={ink} />)}
+      <g fill={ink} fillRule="evenodd">
+        {LETTERS.map((d) => <path key={d} d={d} />)}
+      </g>
+    </svg>
+  )
+}
+
+/** Logomark only. */
+export function WindrowMark({ className = 'h-6 w-auto', on = 'dark' }: LogoProps) {
+  const ink = on === 'dark' ? BRAND.white : BRAND.navy
+  return (
+    <svg viewBox={`${MARK_BOX.x} ${MARK_BOX.y} ${MARK_BOX.w} ${MARK_BOX.h}`} className={className} aria-hidden="true">
+      {MARK_SKY.map((d) => <path key={d} d={d} fill={BRAND.sky} />)}
+      {MARK_INK.map((d) => <path key={d} d={d} fill={ink} />)}
     </svg>
   )
 }

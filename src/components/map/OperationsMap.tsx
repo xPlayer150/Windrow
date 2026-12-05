@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { CircleMarker, GeoJSON, MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, Tooltip } from 'react-leaflet'
+import { Circle, CircleMarker, GeoJSON, MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, Tooltip } from 'react-leaflet'
 import type { FeatureCollection, LineString } from 'geojson'
 import type { Depot } from '../../types/fleet'
 import type { Facility, FacilityKind, LngLat, RoadNetwork, ServiceArea } from '../../types/geo'
@@ -34,8 +34,13 @@ interface OperationsMapProps {
   closedRoads: StreetLines | null
   tierCounts: Record<PriorityTier, number> | null
   missing: PriorityCriterion[]
+  /** True while the next map click places something (a depot or a priority area). */
   placingDepot: boolean
   onPlaceDepot: (position: LngLat) => void
+  /** Banner shown while placing. */
+  placementHint?: string
+  /** Prioritized areas picked on the map. */
+  priorityAreas?: { id: string; label: string; center: LngLat; radiusM: number }[]
   plan: ClearingPlan | null
   plowColors: Map<string, string>
   plowLabels: Map<string, string>
@@ -160,6 +165,8 @@ function OperationsMapInner({
   missing,
   placingDepot,
   onPlaceDepot,
+  placementHint = 'Click the map to place a depot',
+  priorityAreas = [],
   plan,
   plowColors,
   plowLabels,
@@ -245,6 +252,20 @@ function OperationsMapInner({
 
         {visible.closedRoads && closedRoads ? <ClosedRoadLayer lines={closedRoads} /> : null}
 
+        {priorityAreas.map((a) => (
+          <Circle
+            key={a.id}
+            center={[a.center[1], a.center[0]]}
+            radius={a.radiusM}
+            interactive={false}
+            pathOptions={{ color: PRIORITY_COLORS.critical, weight: 2, dashArray: '5 4', fillOpacity: 0.08 }}
+          >
+            <Tooltip permanent direction="top" className="!text-xs">
+              Priority: {a.label}
+            </Tooltip>
+          </Circle>
+        ))}
+
         {visible.depots
           ? depots.map((d) => (
               <Marker key={d.id} position={[d.position[1], d.position[0]]} icon={d.isSample ? sampleDepotIcon : depotIcon}>
@@ -299,7 +320,7 @@ function OperationsMapInner({
 
       {placingDepot ? (
         <div className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-md bg-navy px-3 py-1.5 text-sm text-white shadow">
-          Click the map to place a depot
+          {placementHint}
         </div>
       ) : null}
     </div>

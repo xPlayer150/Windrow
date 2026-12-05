@@ -17,6 +17,8 @@ export interface SpecialInstruction {
   target: string
   note: string
   createdAt: string
+  /** For a map-picked focus area: its centre and radius. */
+  area?: { center: LngLat; radiusM: number }
 }
 
 export interface OperationConfig {
@@ -30,16 +32,38 @@ export interface OperationConfig {
   simulatedWeather: SimulatedWeather
 }
 
-export type IncidentKind = 'road_closure' | 'plow_unavailable' | 'snowfall_increase' | 'priority_change'
+export type IncidentKind =
+  | 'road_closure'
+  | 'road_reopened'
+  | 'plow_unavailable'
+  | 'plow_returned'
+  | 'snowfall_increase'
+  | 'snowfall_decrease'
+  | 'priority_change'
 
+/** Something that changed mid-operation and caused a replan. */
 export interface Incident {
   id: string
   kind: IncidentKind
+  /** Simulated minute it happened. */
   createdAtMin: number
-  segmentId?: string
+  /** Road name or area label. */
+  target?: string
   plowId?: string
-  position?: LngLat
+  /** Focus-area instruction id, for area priorities. */
+  areaId?: string
+  /** Snowfall before and after, cm/h. */
+  fromValue?: number
+  toValue?: number
   description: string
+}
+
+/** One mid-run replan: what happened and why the plan changed. */
+export interface ReplanRecord {
+  revision: number
+  atMin: number
+  incidents: Incident[]
+  explanation: string[]
 }
 
 export interface Assignment {

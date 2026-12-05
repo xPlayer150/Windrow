@@ -14,7 +14,7 @@ import { stepGeometry } from '../routing/routeGeometry'
  * real vehicle.
  */
 
-export type VehicleStatus = 'waiting' | 'travelling' | 'clearing' | 'returning' | 'done'
+export type VehicleStatus = 'waiting' | 'travelling' | 'clearing' | 'returning' | 'done' | 'unavailable'
 
 export const VEHICLE_STATUS_LABEL: Record<VehicleStatus, string> = {
   waiting: 'Waiting',
@@ -22,6 +22,7 @@ export const VEHICLE_STATUS_LABEL: Record<VehicleStatus, string> = {
   clearing: 'Clearing',
   returning: 'Returning to depot',
   done: 'Done',
+  unavailable: 'Out of service',
 }
 
 interface PreparedStep {
@@ -39,6 +40,8 @@ interface PreparedRoute {
   clearingDoneMin: number
   returnMin: number
   assignedSegmentIds: string[]
+  stoppedAtMin?: number
+  stoppedPosition?: LngLat
 }
 
 export interface PreparedSimulation {
@@ -139,6 +142,8 @@ export function prepareSimulation(network: RoadNetwork, plan: ClearingPlan): Pre
       clearingDoneMin: r.clearingDoneMin,
       returnMin: r.returnMin,
       assignedSegmentIds: r.servicedSegmentIds,
+      stoppedAtMin: r.stoppedAtMin,
+      stoppedPosition: r.stoppedPosition,
     }
   })
   return {
@@ -186,6 +191,9 @@ export function snapshotAt(sim: PreparedSimulation, clockMin: number): Simulatio
 
     const i = stepIndexAt(r.steps, t)
     const base = { plowId: r.plowId, assignedCount: r.assignedSegmentIds.length, clearedCount, clearingDoneMin: r.clearingDoneMin, returnMin: r.returnMin }
+    if (r.stoppedAtMin !== undefined && t >= r.stoppedAtMin) {
+      return { ...base, status: 'unavailable' as const, position: r.stoppedPosition ?? r.startPosition, segmentId: null, completion: 1 }
+    }
     if (r.steps.length === 0 || i < 0) {
       return { ...base, status: 'waiting' as const, position: r.startPosition, segmentId: null, completion: r.assignedSegmentIds.length ? 0 : 1 }
     }

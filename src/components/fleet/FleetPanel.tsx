@@ -1,5 +1,5 @@
-import { AlertTriangle, Info, OctagonAlert } from 'lucide-react'
-import type { Dispatch } from 'react'
+import { AlertTriangle, FileDown, Info, OctagonAlert } from 'lucide-react'
+import type { Dispatch, ReactNode } from 'react'
 import type { PriorityExplanation } from '../../algorithms/priority/score'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { RoadNetwork } from '../../types/geo'
@@ -46,10 +46,17 @@ interface FleetPanelProps {
   simulation: SimulationSnapshot | null
   collapsed: boolean
   onToggleCollapsed: () => void
+  /** Builds and downloads the printable route maps (PDF). */
+  onDownloadMaps: () => void
+  exportingMaps: boolean
+  /** Incident controls and the plan-change log, shown while a run is active. */
+  runExtras?: ReactNode
+  /** False for viewers: plow availability can't be changed. */
+  canChangeAvailability?: boolean
 }
 
 export function FleetPanel(props: FleetPanelProps) {
-  const { config, alerts, dispatch, plan, network, priorities, plowColors, selectedPlowId, onSelectPlow, onSelectSegment, simulation, collapsed, onToggleCollapsed } = props
+  const { config, alerts, dispatch, plan, network, priorities, plowColors, selectedPlowId, onSelectPlow, onSelectSegment, simulation, collapsed, onToggleCollapsed, onDownloadMaps, exportingMaps, runExtras, canChangeAvailability = true } = props
   if (collapsed) {
     const critical = alerts.filter((a) => a.level === 'critical').length
     return <CollapsedRail side="right" label={critical ? `Fleet · ${critical} alert${critical > 1 ? 's' : ''}` : 'Fleet'} onToggle={onToggleCollapsed} />
@@ -59,7 +66,7 @@ export function FleetPanel(props: FleetPanelProps) {
   const unavailable = config.plows.length - available
   const depotName = new Map(config.depots.map((d) => [d.id, d.name]))
   const routes = new Map(plan?.routes.map((r) => [r.plowId, r]) ?? [])
-  const active = plan?.routes.filter((r) => r.servicedSegmentIds.length > 0).length ?? 0
+  const active = plan?.routes.filter((r) => r.servicedSegmentIds.length > 0 && r.stoppedAtMin === undefined).length ?? 0
   const selected = selectedPlowId ? routes.get(selectedPlowId) : undefined
   const selectedLabel = config.plows.find((p) => p.id === selectedPlowId)?.label
   const vehicles = new Map(simulation?.vehicles.map((v) => [v.plowId, v]) ?? [])
@@ -89,7 +96,19 @@ export function FleetPanel(props: FleetPanelProps) {
               <SourceTag kind="placeholder" />
             )}
           </div>
+          <button
+            type="button"
+            onClick={onDownloadMaps}
+            disabled={!plan?.routes.some((r) => r.servicedSegmentIds.length) || exportingMaps}
+            title="Printable maps: an overview by priority, then one route sheet per plow with the order of streets"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-md border border-ice px-3 py-1.5 text-sm font-medium text-navy enabled:hover:bg-frost disabled:opacity-50"
+          >
+            <FileDown className="h-4 w-4" aria-hidden="true" />
+            {exportingMaps ? 'Preparing maps…' : 'Download route maps (PDF)'}
+          </button>
         </Section>
+
+        {runExtras}
 
         <Section title="Snowplows" aside={plan?.routes.length ? 'Click a plow to see its route' : undefined}>
           <ul className="space-y-1">
@@ -118,9 +137,19 @@ export function FleetPanel(props: FleetPanelProps) {
                     <button
                       type="button"
                       onClick={() => dispatch({ type: 'toggle_plow', plowId: p.id })}
-                      disabled={simulation !== null}
+                      disabled={!canChangeAvailability}
                       aria-pressed={p.available}
-                      title={simulation ? 'Reset the simulation to change availability' : p.available ? 'Mark unavailable' : 'Mark available'}
+                      title={
+                        !canChangeAvailability
+                          ? 'Your role can’t change plow availability'
+                          : simulation
+                          ? p.available
+                            ? 'Take out of service now. Its remaining roads go to other plows.'
+                            : 'Return to service now. The plan is rebuilt to include it.'
+                          : p.available
+                            ? 'Mark unavailable'
+                            : 'Mark available'
+                      }
                       className={`shrink-0 rounded px-1.5 py-0.5 text-xs enabled:hover:bg-white disabled:opacity-60 ${p.available ? 'text-slate' : 'font-medium text-blocked'}`}
                     >
                       {p.available ? 'Available' : 'Unavailable'}
@@ -129,14 +158,14 @@ export function FleetPanel(props: FleetPanelProps) {
                   {v ? (
                     <div className="px-2 pb-2 pl-[26px]">
                       <div className="mb-1 flex items-center justify-between text-xs text-slate">
-                        <span className={v.status === 'clearing' ? 'font-medium text-navy' : undefined}>{VEHICLE_STATUS_LABEL[v.status]}</span>
+                        <span className={v.status === 'clearing' ? 'font-medium text-navy' : v.status === 'unavailable' ? 'font-medium text-blocked' : undefined}>{VEHICLE_STATUS_LABEL[v.status]}</span>
                         <span className="tabular-nums">
-                          {v.clearedCount}/{v.assignedCount} · {formatPct(v.completion)}
-                          {v.status === 'done' || v.status === 'returning' ? '' : ` · ${formatDuration(Math.max(0, v.clearingDoneMin - simulation!.clockMin))} left`}
+                          {v.status === 'unavailable' ? `${v.clearedCount} cleared before stopping` : `${v.clearedCount}/${v.assignedCount} · ${formatPct(v.completion)}`}
+                          {v.status === 'done' || v.status === 'returning' || v.status === 'unavailable' ? '' : ` · ${formatDuration(Math.max(0, v.clearingDoneMin - simulation!.clockMin))} left`}
                         </span>
                       </div>
                       <div className="h-1 overflow-hidden rounded-full bg-frost">
-                        <div className="h-full" style={{ width: `${v.completion * 100}%`, background: plowColors.get(p.id) }} />
+                        <div className="h-full" style={{ width: v.status === 'unavailable' ? 0 : `${v.completion * 100}%`, background: plowColors.get(p.id) }} />
                       </div>
                     </div>
                   ) : null}

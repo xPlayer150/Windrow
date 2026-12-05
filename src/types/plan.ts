@@ -31,6 +31,9 @@ export interface VehicleRoute {
   returnMin: number
   /** Sum of operational priority over its segments. */
   priorityServed: number
+  /** Set when the plow was taken out of service mid-operation: it stops here at this minute. */
+  stoppedAtMin?: number
+  stoppedPosition?: [number, number]
 }
 
 export interface UnassignedSegment {
@@ -44,12 +47,18 @@ export interface PlanParameters {
 }
 
 export interface ClearingPlan {
-  strategy: 'windrow'
+  /**
+   * 'windrow' balances priority against travel time. 'baseline' is the comparison plan:
+   * each plow always goes to the most urgent remaining road, however far away it is.
+   */
+  strategy: 'windrow' | 'baseline'
   routes: VehicleRoute[]
   unassigned: UnassignedSegment[]
   /** Required segments skipped because a closure blocks them. */
   closedSegmentIds: string[]
   params: PlanParameters
+  /** 0 for the plan made at Start; each mid-run replan adds one. */
+  revision?: number
   totals: {
     requiredSegments: number
     assignedSegments: number

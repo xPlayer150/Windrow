@@ -92,4 +92,18 @@ describe('merging GTFS and asset stops', () => {
     expect(m.find((s) => s.id === '1003')!.inService).toBe(false)
     expect(m).toHaveLength(4)
   })
+
+  it('keeps one stop when the asset layer repeats a stop number, preferring the in-service copy', () => {
+    const m = mergeStops(gtfs, [
+      asset('0388', { ServiceStatus: null, Accessible: 'No' }),
+      asset('0388', { ServiceStatus: 'In Service', Accessible: 'Yes' }),
+      asset('3438 ', { ServiceStatus: 'In Service' }),
+      asset('3438', { ServiceStatus: null }),
+    ])
+    const ids = m.map((s) => s.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(m.filter((s) => s.code === '0388')).toHaveLength(1)
+    expect(m.find((s) => s.code === '0388')).toMatchObject({ inService: true, accessible: true })
+    expect(m.filter((s) => s.code === '3438')).toHaveLength(1)
+  })
 })

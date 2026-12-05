@@ -37,6 +37,8 @@ export interface ScoringContext {
   segmentTransit?: Map<string, SegmentTransit> | null
   /** Street names the coordinator asked to prioritize. */
   prioritizedNames?: string[]
+  /** Map-picked areas whose roads are lifted to critical. */
+  priorityAreas?: { center: LngLat; radiusM: number }[]
   thresholds?: TierThresholds
 }
 
@@ -78,6 +80,7 @@ export function scoreNetwork(network: RoadNetwork, ctx: ScoringContext): Scoring
   const medianTrips = trips.length ? trips[Math.floor(trips.length / 2)] : null
   const maxFacilityRadius = Math.max(...Object.values(FACILITY_INFLUENCE).map((f) => f.radiusM))
   const prioritized = new Set((ctx.prioritizedNames ?? []).map(normalizeStreetName))
+  const areas = (ctx.priorityAreas ?? []).map((a) => ({ xy: proj.toXY(a.center), radiusM: a.radiusM }))
 
   const hasFacilities = (ctx.facilities?.length ?? 0) > 0
   const hasStops = (ctx.stops?.length ?? 0) > 0
@@ -131,7 +134,9 @@ export function scoreNetwork(network: RoadNetwork, ctx: ScoringContext): Scoring
 
     const p = weightedSum(scores, weights)
     const op = operationalPriority(p, ctx.urgency, ctx.lambda)
-    const isPrioritized = seg.name !== null && prioritized.has(normalizeStreetName(seg.name))
+    const byName = seg.name !== null && prioritized.has(normalizeStreetName(seg.name))
+    const byArea = !byName && areas.some((a) => pointToPolylineMeters(a.xy, line) <= a.radiusM)
+    const isPrioritized = byName || byArea
     const tier = isPrioritized ? 'critical' : classifyPriority(op, thresholds)
     tierCounts[tier]++
 
@@ -143,7 +148,7 @@ export function scoreNetwork(network: RoadNetwork, ctx: ScoringContext): Scoring
       operationalPriority: op,
       tier,
       lambda: ctx.lambda,
-      override: isPrioritized ? 'Prioritized by a special instruction' : null,
+      override: byName ? 'Prioritized by a special instruction' : byArea ? 'Inside a prioritized area' : null,
       criteria: PRIORITY_CRITERIA.map((c) => ({
         criterion: c,
         score: scores[c],

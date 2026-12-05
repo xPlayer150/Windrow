@@ -4,6 +4,7 @@ import type { FeatureCollection, LineString } from 'geojson'
 import type { Depot } from '../../types/fleet'
 import type { LngLat, RoadNetwork, ServiceArea } from '../../types/geo'
 import type { BusStop } from '../../types/transit'
+import type { StreetLines } from '../../services/geographic/cityStreets'
 import { depotIcon, sampleDepotIcon } from './depotIcon'
 import { MapLegend } from './MapLegend'
 import { LayerPanel, type OverlayId } from './LayerPanel'
@@ -15,6 +16,8 @@ interface OperationsMapProps {
   network: RoadNetwork | null
   depots: Depot[]
   busStops: BusStop[]
+  /** Roads closed by special instructions, drawn on top of everything else. */
+  closedRoads: StreetLines | null
   placingDepot: boolean
   onPlaceDepot: (position: LngLat) => void
 }
@@ -53,9 +56,25 @@ const RoadLayer = memo(function RoadLayer({ network }: { network: RoadNetwork })
   )
 })
 
-const ALL_VISIBLE: Record<OverlayId, boolean> = { serviceArea: true, roads: true, depots: true, busStops: true }
+/** Closed roads: a light casing under a dashed dark-red line, so closures read on any basemap. */
+const ClosedRoadLayer = memo(function ClosedRoadLayer({ lines }: { lines: StreetLines }) {
+  const key = useMemo(() => `${lines.features.length}-${lines.features.map((f) => f.properties.name).join('|')}`, [lines])
+  return (
+    <>
+      <GeoJSON key={`casing-${key}`} data={lines} interactive={false} style={{ color: '#ffffff', weight: 9, opacity: 0.85, lineCap: 'round' }} />
+      <GeoJSON
+        key={`line-${key}`}
+        data={lines}
+        style={{ color: MAP_COLORS.blocked, weight: 6, opacity: 1, dashArray: '10 6', lineCap: 'butt' }}
+        onEachFeature={(f, layer) => layer.bindTooltip(`Closed: ${f.properties.name}`, { sticky: true })}
+      />
+    </>
+  )
+})
 
-function OperationsMapInner({ area, network, depots, busStops, placingDepot, onPlaceDepot }: OperationsMapProps) {
+const ALL_VISIBLE: Record<OverlayId, boolean> = { serviceArea: true, roads: true, closedRoads: true, depots: true, busStops: true }
+
+function OperationsMapInner({ area, network, depots, busStops, closedRoads, placingDepot, onPlaceDepot }: OperationsMapProps) {
   const boundary = useMemo(() => area.boundary.map(([lng, lat]) => [lat, lng] as [number, number]), [area])
   const [basemapId, setBasemapId] = useState<BasemapId>(DEFAULT_BASEMAP)
   const [visible, setVisible] = useState(ALL_VISIBLE)
@@ -65,6 +84,7 @@ function OperationsMapInner({ area, network, depots, busStops, placingDepot, onP
   const empty: Partial<Record<OverlayId, string>> = {}
   if (!network) empty.roads = 'Not loaded'
   if (busStops.length === 0) empty.busStops = 'No data'
+  if (!closedRoads || closedRoads.features.length === 0) empty.closedRoads = 'None'
 
   return (
     <div className="relative h-full w-full">
@@ -82,6 +102,8 @@ function OperationsMapInner({ area, network, depots, busStops, placingDepot, onP
         ) : null}
 
         {visible.roads && network ? <RoadLayer network={network} /> : null}
+
+        {visible.closedRoads && closedRoads ? <ClosedRoadLayer lines={closedRoads} /> : null}
 
         {visible.depots
           ? depots.map((d) => (

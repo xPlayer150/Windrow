@@ -1,3 +1,4 @@
+import type { FeatureCollection, LineString, MultiLineString } from 'geojson'
 import type { BBox } from '../../types/geo'
 
 /**
@@ -75,4 +76,44 @@ export function roadTypeLabel(code: string | null): string {
 /** "HURONTARIO ST" to "Hurontario St", for display next to OSM names. */
 export function toDisplayName(name: string): string {
   return name.toLowerCase().replace(/(^|[\s\-'(/])([a-z])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase())
+}
+
+export type StreetLines = FeatureCollection<LineString | MultiLineString, { name: string }>
+
+/**
+ * Centreline geometry for the named streets inside the bbox, in WGS84.
+ * Names are matched against FULLNAME case-insensitively.
+ */
+export async function fetchStreetGeometry(names: string[], bbox: BBox, signal?: AbortSignal): Promise<StreetLines> {
+  const features: StreetLines['features'] = []
+  if (names.length === 0) return { type: 'FeatureCollection', features }
+  const list = names.map((n) => `'${n.toUpperCase().replace(/'/g, "''")}'`).join(',')
+  const [west, south, east, north] = bbox
+  for (let offset = 0; offset < 20_000; offset += PAGE_SIZE) {
+    const params = new URLSearchParams({
+      where: `UPPER(FULLNAME) IN (${list})`,
+      geometry: `${west},${south},${east},${north}`,
+      geometryType: 'esriGeometryEnvelope',
+      inSR: '4326',
+      outSR: '4326',
+      spatialRel: 'esriSpatialRelIntersects',
+      outFields: 'FULLNAME',
+      returnGeometry: 'true',
+      resultOffset: String(offset),
+      resultRecordCount: String(PAGE_SIZE),
+      f: 'geojson',
+    })
+    const response = await fetch(`${LAYER_URL}/query?${params}`, { signal })
+    if (!response.ok) throw new Error(`City street service returned HTTP ${response.status}`)
+    const data = (await response.json()) as FeatureCollection<LineString | MultiLineString, { FULLNAME: string }> & {
+      error?: { message: string }
+      properties?: { exceededTransferLimit?: boolean }
+    }
+    if (data.error) throw new Error(`City street service: ${data.error.message}`)
+    for (const f of data.features ?? []) {
+      if (f.geometry) features.push({ type: 'Feature', geometry: f.geometry, properties: { name: f.properties.FULLNAME } })
+    }
+    if (!data.properties?.exceededTransferLimit) break
+  }
+  return { type: 'FeatureCollection', features }
 }

@@ -3,6 +3,7 @@ import { useState, type Dispatch, type FormEvent } from 'react'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { InstructionKind, SpecialInstruction } from '../../types/operation'
 import { Section } from '../common/Section'
+import { RoadCombobox, type RoadOption } from './RoadCombobox'
 
 const INSTRUCTION_LABELS: Record<InstructionKind, string> = {
   close_road: 'Close a road',
@@ -20,9 +21,19 @@ const TARGET_HINT: Record<InstructionKind, string> = {
   plow_unavailable: 'Plow, e.g. Plow 02',
 }
 
-export function SpecialInstructions({ instructions, dispatch }: { instructions: SpecialInstruction[]; dispatch: Dispatch<ConfigAction> }) {
+const ROAD_KINDS = new Set<InstructionKind>(['close_road', 'prioritize_segment'])
+
+interface SpecialInstructionsProps {
+  instructions: SpecialInstruction[]
+  /** Named roads from the loaded network. Empty until roads are loaded. */
+  roads: RoadOption[]
+  dispatch: Dispatch<ConfigAction>
+}
+
+export function SpecialInstructions({ instructions, roads, dispatch }: SpecialInstructionsProps) {
   const [kind, setKind] = useState<InstructionKind>('close_road')
   const [target, setTarget] = useState('')
+  const pickRoad = ROAD_KINDS.has(kind)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -34,7 +45,12 @@ export function SpecialInstructions({ instructions, dispatch }: { instructions: 
   return (
     <Section title="Special instructions" aside={instructions.length || undefined}>
       <form onSubmit={submit} className="space-y-2">
-        <select value={kind} onChange={(e) => setKind(e.target.value as InstructionKind)} className="h-8 w-full rounded-md border border-ice bg-white px-2 text-sm">
+        <select
+          value={kind}
+          onChange={(e) => {
+            setKind(e.target.value as InstructionKind)
+            setTarget('')
+          }} className="h-8 w-full rounded-md border border-ice bg-white px-2 text-sm">
           {Object.entries(INSTRUCTION_LABELS).map(([k, label]) => (
             <option key={k} value={k}>
               {label}
@@ -42,17 +58,24 @@ export function SpecialInstructions({ instructions, dispatch }: { instructions: 
           ))}
         </select>
         <div className="flex gap-2">
-          <input
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            placeholder={TARGET_HINT[kind]}
-            className="h-8 min-w-0 flex-1 rounded-md border border-ice px-2 text-sm placeholder:text-steel"
-          />
+          {pickRoad ? (
+            <RoadCombobox key={`${kind}-${instructions.length}`} options={roads} value={target} onChange={setTarget} placeholder={roads.length ? 'Search roads' : 'Load roads first'} />
+          ) : (
+            <input
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              placeholder={TARGET_HINT[kind]}
+              className="h-8 min-w-0 flex-1 rounded-md border border-ice px-2 text-sm placeholder:text-steel"
+            />
+          )}
           <button type="submit" disabled={!target.trim()} className="h-8 rounded-md bg-navy px-3 text-sm font-medium text-white disabled:opacity-40">
             Add
           </button>
         </div>
       </form>
+      {pickRoad && roads.length === 0 ? (
+        <p className="mt-2 text-xs text-slate">Load the road network from the map to choose a road.</p>
+      ) : null}
       {instructions.length > 0 ? (
         <ul className="mt-3 space-y-1.5">
           {instructions.map((i) => (

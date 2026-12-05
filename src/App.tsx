@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { AnalyticsPanel } from './components/analytics/AnalyticsPanel'
+import { listNamedRoads } from './algorithms/graph/roadNames'
 import { ConfigurationPanel } from './components/configuration/ConfigurationPanel'
 import { TopBar } from './components/dashboard/TopBar'
 import { deriveAlerts } from './components/fleet/alerts'
@@ -28,6 +29,11 @@ export default function App() {
   const simulationStatus: SimulationStatus = 'no_plan'
 
   const busStops = useMemo(() => transit.stops.filter((s) => inBBox(s.position, area.bbox)), [transit.stops, area.bbox])
+  const network = roads.status === 'ready' ? roads.network : null
+  const roadOptions = useMemo(
+    () => (network ? listNamedRoads(network).map((r) => ({ name: r.name, roadClass: r.roadClass, segmentCount: r.segmentIds.length })) : []),
+    [network],
+  )
   const alerts = deriveAlerts(config, weather, roads, transit)
 
   const handlePlaceDepot = useCallback(
@@ -63,12 +69,13 @@ export default function App() {
           placingDepot={placingDepot}
           onTogglePlacingDepot={() => setPlacingDepot((p) => !p)}
           forecastFailed={weather.status === 'error'}
+          roads={roadOptions}
         />
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1">
             <OperationsMap
               area={area}
-              network={roads.status === 'ready' ? roads.network : null}
+              network={network}
               depots={config.depots}
               busStops={busStops}
               placingDepot={placingDepot}

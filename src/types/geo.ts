@@ -1,0 +1,71 @@
+/** [longitude, latitude] in WGS84 (EPSG:4326), matching GeoJSON order. */
+export type LngLat = [lng: number, lat: number]
+
+/** Bounding box as [west, south, east, north] in WGS84. */
+export type BBox = [west: number, south: number, east: number, north: number]
+
+export interface ServiceArea {
+  id: string
+  name: string
+  municipality: string
+  /** Map centre as [lat, lng] for Leaflet. */
+  center: [lat: number, lng: number]
+  defaultZoom: number
+  bbox: BBox
+  /** Boundary ring, closed, in [lng, lat] order. */
+  boundary: LngLat[]
+}
+
+/** OSM `highway=*` values Windrow treats as plowable roads. */
+export type RoadClass =
+  | 'motorway'
+  | 'trunk'
+  | 'primary'
+  | 'secondary'
+  | 'tertiary'
+  | 'residential'
+  | 'unclassified'
+  | 'service'
+
+/** Graph node: a road intersection or a segment end point. */
+export interface RoadNode {
+  id: string
+  /** Source OSM node id, when the graph comes from OpenStreetMap. */
+  osmId?: number
+  position: LngLat
+  /** Ids of segments that touch this node. */
+  segmentIds: string[]
+}
+
+/** Graph edge: a road segment between two nodes. */
+export interface RoadSegment {
+  id: string
+  osmWayId?: number
+  name: string | null
+  fromNodeId: string
+  toNodeId: string
+  geometry: LngLat[]
+  lengthMeters: number
+  roadClass: RoadClass
+  oneway: boolean
+  lanes: number | null
+  /** True when the segment must be serviced (cleared) in this operation. */
+  required: boolean
+}
+
+export interface RoadNetwork {
+  source: 'openstreetmap' | 'sample'
+  serviceAreaId: string
+  nodes: Map<string, RoadNode>
+  segments: Map<string, RoadSegment>
+  loadedAt: string
+}
+
+export type FacilityKind = 'hospital' | 'fire_station' | 'police' | 'ambulance_station' | 'school' | 'essential'
+
+export interface Facility {
+  id: string
+  kind: FacilityKind
+  name: string
+  position: LngLat
+}

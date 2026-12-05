@@ -1,5 +1,5 @@
-import { CloudSnow, MapPin, Minus, Plus } from 'lucide-react'
-import { useState, type Dispatch } from 'react'
+import { CloudSnow, MapPin, Minus, Plus, RefreshCw, TriangleAlert, X } from 'lucide-react'
+import { useEffect, useState, type Dispatch } from 'react'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { IncidentKind, OperationConfig, ReplanRecord } from '../../types/operation'
 import { formatSimClock } from '../../utils/format'
@@ -113,5 +113,51 @@ export function PlanChanges({ history }: { history: ReplanRecord[] }) {
         ))}
       </ol>
     </Section>
+  )
+}
+
+const DISRUPTIVE = new Set<IncidentKind>(['road_closure', 'plow_unavailable', 'snowfall_increase'])
+
+/**
+ * Short-lived banner over the map when the plan is rebuilt mid-run, so the change is seen
+ * where it happens. The full record stays under Plan changes in the fleet panel.
+ */
+export function ReplanToast({ history }: { history: ReplanRecord[] }) {
+  const latest = history.at(-1)
+  const [dismissed, setDismissed] = useState<number | null>(null)
+  useEffect(() => {
+    if (!latest) return
+    const t = window.setTimeout(() => setDismissed(latest.revision), 9000)
+    return () => window.clearTimeout(t)
+  }, [latest])
+  if (!latest || dismissed === latest.revision) return null
+  const kinds = [...new Set(latest.incidents.map((i) => i.kind))]
+  const disruptive = kinds.some((k) => DISRUPTIVE.has(k))
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`pointer-events-auto absolute left-1/2 top-16 z-[600] w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-md border border-ice border-l-4 bg-white px-3.5 py-2.5 text-sm shadow-lg ${disruptive ? 'border-l-amber-500' : 'border-l-signal'}`}
+    >
+      <div className="flex items-start gap-2.5">
+        {disruptive ? (
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+        ) : (
+          <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-signal" aria-hidden="true" />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-navy">
+            {kinds.map((k) => INCIDENT_LABEL[k]).join(', ')}
+            <span className="ml-2 text-xs font-normal tabular-nums text-slate">
+              {formatSimClock(latest.atMin)} · plan v{latest.revision + 1}
+            </span>
+          </p>
+          <p className="mt-0.5 text-[13px] leading-snug text-slate">{latest.explanation[0]}</p>
+        </div>
+        <button type="button" onClick={() => setDismissed(latest.revision)} aria-label="Dismiss" className="-mr-1 rounded p-0.5 text-steel hover:bg-frost hover:text-navy">
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
   )
 }

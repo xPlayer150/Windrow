@@ -12,8 +12,8 @@ const SOURCE_LABEL: Record<RoadDataSource, string> = {
 
 /** Floating status for the road graph, with a switch to live OpenStreetMap roads. */
 export function RoadDataStatus({ state, onFetchLive }: { state: RoadNetworkState; onFetchLive: () => void }) {
-  const [open, setOpen] = useState(true)
-  const box = 'pointer-events-auto absolute left-14 top-3 z-[500] max-w-xs rounded-md border border-ice bg-white/95 px-3 py-2.5 text-xs shadow-sm'
+  const [open, setOpen] = useState(false)
+  const box = 'pointer-events-auto absolute left-14 top-3 z-[500] max-w-[min(20rem,calc(100%-11rem))] rounded-md border border-ice bg-white/95 px-3 py-2.5 text-xs shadow-sm'
   const button = 'mt-2 inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium'
 
   if (state.status === 'loading') {
@@ -43,7 +43,7 @@ export function RoadDataStatus({ state, onFetchLive }: { state: RoadNetworkState
           aria-expanded={open}
           className="flex w-full items-center gap-2 text-left font-semibold text-navy"
         >
-          Road network · {SOURCE_LABEL[source]}
+          <span className="truncate">Road network · {SOURCE_LABEL[source]}</span>
           <ChevronDown className={`ml-auto h-3.5 w-3.5 shrink-0 text-slate transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
         </button>
         {open ? (

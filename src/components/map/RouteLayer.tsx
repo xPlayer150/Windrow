@@ -45,8 +45,13 @@ export const RouteLayer = memo(function RouteLayer({ network, plan, colors, labe
                 <Tooltip sticky>{`${tip} · travel only`}</Tooltip>
               </Polyline>
             ))}
+            {dim
+              ? null
+              : service.map((line, i) => (
+                  <Polyline key={`c${i}`} positions={toLatLng(line)} interactive={false} pathOptions={{ color: '#ffffff', weight: 8, opacity: 0.9 }} />
+                ))}
             {service.map((line, i) => (
-              <Polyline key={`s${i}`} positions={toLatLng(line)} eventHandlers={handlers} pathOptions={{ color, weight: dim ? 2.5 : 4, opacity: dim ? 0.18 : 0.95 }}>
+              <Polyline key={`s${i}`} positions={toLatLng(line)} eventHandlers={handlers} pathOptions={{ color, weight: dim ? 2.5 : 5, opacity: dim ? 0.18 : 0.95 }}>
                 <Tooltip sticky>{`${tip} · clearing`}</Tooltip>
               </Polyline>
             ))}

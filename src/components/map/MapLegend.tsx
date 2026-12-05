@@ -73,11 +73,12 @@ export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup, 
             {showRouteKey ? (
               <>
                 <li className="flex items-center gap-2 whitespace-nowrap px-1 py-0.5">
-                  <Line color="#1f6feb" />
-                  Plow clearing
+                  <Line color="#2563eb" />
+                  <Line color="#d946ef" />
+                  Plow clearing (one colour per plow)
                 </li>
                 <li className="flex items-center gap-2 whitespace-nowrap px-1 py-0.5">
-                  <Line color="#1f6feb" dashed thin />
+                  <Line color="#2563eb" dashed thin />
                   Plow travel only
                 </li>
               </>

@@ -25,6 +25,8 @@ import { inBBox } from './utils/geo'
 export default function App() {
   const [config, dispatch] = useOperationConfig()
   const [placingDepot, setPlacingDepot] = useState(false)
+  const [collapsed, setCollapsed] = useState({ setup: false, fleet: false, analytics: false })
+  const togglePanel = useCallback((panel: 'setup' | 'fleet' | 'analytics') => setCollapsed((c) => ({ ...c, [panel]: !c[panel] })), [])
   const area = getServiceArea(config.serviceAreaId)
 
   const { weather, retry: retryWeather } = useWeather(area.center[0], area.center[1])
@@ -91,6 +93,8 @@ export default function App() {
           forecastFailed={weather.status === 'error'}
           roads={roadOptions}
           roadSource={roadSource}
+          collapsed={collapsed.setup}
+          onToggleCollapsed={() => togglePanel('setup')}
         />
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1">
@@ -101,6 +105,15 @@ export default function App() {
               selectedSegmentId={selectedSegmentId}
               onSelectSegment={selectSegment}
               facilities={facilities ?? []}
+              facilitiesNote={
+                facilitiesState.status === 'loading'
+                  ? 'Loading…'
+                  : facilitiesState.status === 'error'
+                    ? "Couldn't load"
+                    : facilitiesState.facilities.length === 0
+                      ? 'None found'
+                      : null
+              }
               tierCounts={priority.result?.tierCounts ?? null}
               missing={priority.result?.missing ?? []}
               depots={config.depots}
@@ -112,6 +125,7 @@ export default function App() {
             <RoadDataStatus state={roads} onFetchLive={fetchLive} />
             {network && selectedSegmentId ? (
               <SegmentInspector
+                key={selectedSegmentId}
                 network={network}
                 segmentId={selectedSegmentId}
                 priority={priority.result?.priorities.get(selectedSegmentId) ?? null}
@@ -120,9 +134,14 @@ export default function App() {
               />
             ) : null}
           </div>
-          <AnalyticsPanel weather={weather} simulatedWeather={config.simulatedWeather.enabled} />
+          <AnalyticsPanel
+            weather={weather}
+            simulatedWeather={config.simulatedWeather.enabled}
+            collapsed={collapsed.analytics}
+            onToggleCollapsed={() => togglePanel('analytics')}
+          />
         </main>
-        <FleetPanel config={config} alerts={alerts} dispatch={dispatch} />
+        <FleetPanel config={config} alerts={alerts} dispatch={dispatch} collapsed={collapsed.fleet} onToggleCollapsed={() => togglePanel('fleet')} />
       </div>
     </div>
   )

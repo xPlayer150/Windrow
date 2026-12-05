@@ -68,7 +68,8 @@ export interface RoadNetwork {
   skippedFeatures: number
 }
 
-export type FacilityKind = 'hospital' | 'fire_station' | 'police' | 'ambulance_station' | 'school' | 'essential'
+/** 'essential' covers community services: social facilities and community centres. */
+export type FacilityKind = 'hospital' | 'fire_station' | 'police' | 'ambulance_station' | 'school' | 'pharmacy' | 'clinic' | 'essential'
 
 export interface Facility {
   id: string

@@ -2,6 +2,7 @@ import { AlertTriangle, Info, OctagonAlert } from 'lucide-react'
 import type { Dispatch } from 'react'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { OperationConfig } from '../../types/operation'
+import { CollapsedRail, PanelToggle } from '../common/PanelToggle'
 import { Section } from '../common/Section'
 import { SourceTag } from '../common/SourceTag'
 import type { Alert } from './alerts'
@@ -25,16 +26,25 @@ interface FleetPanelProps {
   config: OperationConfig
   alerts: Alert[]
   dispatch: Dispatch<ConfigAction>
+  collapsed: boolean
+  onToggleCollapsed: () => void
 }
 
-export function FleetPanel({ config, alerts, dispatch }: FleetPanelProps) {
+export function FleetPanel({ config, alerts, dispatch, collapsed, onToggleCollapsed }: FleetPanelProps) {
+  if (collapsed) {
+    const critical = alerts.filter((a) => a.level === 'critical').length
+    return (
+      <CollapsedRail side="right" label={critical ? `Fleet · ${critical} alert${critical > 1 ? 's' : ''}` : 'Fleet'} onToggle={onToggleCollapsed} />
+    )
+  }
   const available = config.plows.filter((p) => p.available).length
   const unavailable = config.plows.length - available
   const depotName = new Map(config.depots.map((d) => [d.id, d.name]))
 
   return (
     <aside aria-label="Fleet operations" className="flex w-[300px] shrink-0 flex-col border-l border-ice bg-white">
-      <div className="border-b border-ice px-4 py-3">
+      <div className="flex items-center justify-between border-b border-ice py-2.5 pl-2 pr-4">
+        <PanelToggle side="right" collapsed={false} label="Fleet panel" onToggle={onToggleCollapsed} />
         <h2 className="text-[15px] font-semibold">Fleet</h2>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">

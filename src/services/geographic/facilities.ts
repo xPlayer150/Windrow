@@ -1,5 +1,5 @@
 import type { BBox, Facility, FacilityKind } from '../../types/geo'
-import { OVERPASS_URL } from './overpass'
+import { queryOverpass } from './overpass'
 
 interface OsmFacility {
   type: 'node' | 'way' | 'relation'
@@ -18,7 +18,9 @@ function kindOf(tags: Record<string, string>): FacilityKind | null {
   if (a === 'police') return 'police'
   if (tags.emergency === 'ambulance_station') return 'ambulance_station'
   if (a === 'school' || a === 'college' || a === 'university' || a === 'kindergarten') return 'school'
-  if (a === 'clinic' || a === 'pharmacy' || a === 'social_facility' || a === 'community_centre') return 'essential'
+  if (a === 'pharmacy') return 'pharmacy'
+  if (a === 'clinic') return 'clinic'
+  if (a === 'social_facility' || a === 'community_centre') return 'essential'
   return null
 }
 
@@ -55,8 +57,6 @@ export async function loadFacilities(bbox: BBox, areaId: string, signal?: AbortS
     const data = (await cached.json()) as { elements: OsmFacility[] }
     return { facilities: parseFacilities(data.elements ?? []), origin: 'cache' }
   }
-  const response = await fetch(OVERPASS_URL, { method: 'POST', body: new URLSearchParams({ data: buildFacilityQuery(bbox) }), signal })
-  if (!response.ok) throw new Error(`Overpass returned HTTP ${response.status}`)
-  const data = (await response.json()) as { elements: OsmFacility[] }
+  const data = await queryOverpass<{ elements: OsmFacility[] }>(buildFacilityQuery(bbox), signal)
   return { facilities: parseFacilities(data.elements ?? []), origin: 'live' }
 }

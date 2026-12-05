@@ -1,4 +1,5 @@
 import type { Dispatch } from 'react'
+import { CollapsedRail, PanelToggle } from '../common/PanelToggle'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { OperationConfig } from '../../types/operation'
 import { DepotSetup } from './DepotSetup'
@@ -16,14 +17,28 @@ interface ConfigurationPanelProps {
   forecastFailed: boolean
   roads: RoadOption[]
   roadSource: 'city' | 'osm' | 'none'
+  collapsed: boolean
+  onToggleCollapsed: () => void
 }
 
-export function ConfigurationPanel({ config, dispatch, placingDepot, onTogglePlacingDepot, forecastFailed, roads, roadSource }: ConfigurationPanelProps) {
+export function ConfigurationPanel({
+  config,
+  dispatch,
+  placingDepot,
+  onTogglePlacingDepot,
+  forecastFailed,
+  roads,
+  roadSource,
+  collapsed,
+  onToggleCollapsed,
+}: ConfigurationPanelProps) {
+  if (collapsed) return <CollapsedRail side="left" label="Operation setup" onToggle={onToggleCollapsed} />
   const available = config.plows.filter((p) => p.available).length
   return (
     <aside aria-label="Operation setup" className="flex w-[300px] shrink-0 flex-col border-r border-ice bg-white">
-      <div className="border-b border-ice px-4 py-3">
+      <div className="flex items-center justify-between border-b border-ice py-2.5 pl-4 pr-2">
         <h1 className="text-[15px] font-semibold">Operation setup</h1>
+        <PanelToggle side="left" collapsed={false} label="Operation setup" onToggle={onToggleCollapsed} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <FleetSetup plowCount={config.plows.length} availableCount={available} dispatch={dispatch} />

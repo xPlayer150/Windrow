@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import type { WeatherLoadState } from '../../types/weather'
+import { PanelToggle } from '../common/PanelToggle'
 import { SourceTag } from '../common/SourceTag'
 
 // Recharts is the heaviest dependency; load it after the map shell renders.
@@ -7,9 +8,29 @@ const ForecastChart = lazy(() => import('./ForecastChart').then((m) => ({ defaul
 
 const METRICS = ['Completion', 'Distance travelled', 'Est. duration', 'Priority coverage', 'Fleet utilization'] as const
 
-export function AnalyticsPanel({ weather, simulatedWeather }: { weather: WeatherLoadState; simulatedWeather: boolean }) {
+interface AnalyticsPanelProps {
+  weather: WeatherLoadState
+  simulatedWeather: boolean
+  collapsed: boolean
+  onToggleCollapsed: () => void
+}
+
+export function AnalyticsPanel({ weather, simulatedWeather, collapsed, onToggleCollapsed }: AnalyticsPanelProps) {
+  if (collapsed) {
+    return (
+      <section aria-label="Operation analytics" className="flex h-9 shrink-0 items-center gap-2 border-t border-ice bg-white px-3">
+        <PanelToggle side="bottom" collapsed label="analytics" onToggle={onToggleCollapsed} />
+        <button type="button" onClick={onToggleCollapsed} className="text-[13px] font-semibold text-slate hover:text-navy">
+          Metrics, forecast and baseline comparison
+        </button>
+      </section>
+    )
+  }
   return (
-    <section aria-label="Operation analytics" className="grid h-[200px] shrink-0 grid-cols-[1fr_1.1fr_1fr] border-t border-ice bg-white">
+    <section aria-label="Operation analytics" className="relative grid h-[200px] shrink-0 grid-cols-[1fr_1.1fr_1fr] border-t border-ice bg-white">
+      <div className="absolute right-2 top-2">
+        <PanelToggle side="bottom" collapsed={false} label="analytics" onToggle={onToggleCollapsed} />
+      </div>
       <div className="border-r border-ice px-4 py-3">
         <h2 className="mb-2 text-[13px] font-semibold">Operation metrics</h2>
         <dl className="space-y-1.5">
@@ -38,7 +59,7 @@ export function AnalyticsPanel({ weather, simulatedWeather }: { weather: Weather
         </div>
       </div>
 
-      <div className="px-4 py-3">
+      <div className="py-3 pl-4 pr-10">
         <header className="mb-2 flex items-baseline justify-between">
           <h2 className="text-[13px] font-semibold">Windrow plan vs baseline</h2>
           <SourceTag kind="placeholder" />

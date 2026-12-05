@@ -50,7 +50,9 @@ const KIND_LABEL: Record<Facility['kind'], string> = {
   ambulance_station: 'Ambulance station',
   police: 'Police station',
   school: 'School',
-  essential: 'Essential service',
+  pharmacy: 'Pharmacy',
+  clinic: 'Clinic',
+  essential: 'Community service',
 }
 
 /**

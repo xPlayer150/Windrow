@@ -36,6 +36,8 @@ export const FACILITY_INFLUENCE: Record<FacilityKind, { criterion: 'emergency' |
   ambulance_station: { criterion: 'emergency', weight: 0.9, radiusM: 1000 },
   police: { criterion: 'emergency', weight: 0.7, radiusM: 800 },
   school: { criterion: 'facilities', weight: 1, radiusM: 400 },
+  pharmacy: { criterion: 'facilities', weight: 0.7, radiusM: 300 },
+  clinic: { criterion: 'facilities', weight: 0.7, radiusM: 300 },
   essential: { criterion: 'facilities', weight: 0.7, radiusM: 300 },
 }
 

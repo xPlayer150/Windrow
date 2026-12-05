@@ -2,11 +2,12 @@ import { Layers } from 'lucide-react'
 import { useState } from 'react'
 import { BASEMAPS, type BasemapId } from './mapStyle'
 
-export type OverlayId = 'serviceArea' | 'roads' | 'depots' | 'busStops'
+export type OverlayId = 'serviceArea' | 'roads' | 'closedRoads' | 'depots' | 'busStops'
 
 const OVERLAYS: { id: OverlayId; label: string }[] = [
   { id: 'serviceArea', label: 'Service area' },
   { id: 'roads', label: 'Road network' },
+  { id: 'closedRoads', label: 'Closed roads' },
   { id: 'depots', label: 'Depots' },
   { id: 'busStops', label: 'Bus stops (MiWay)' },
 ]

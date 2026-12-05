@@ -14,7 +14,7 @@ export const PRIORITY_COLORS: Record<PriorityTier, string> = {
 export const MAP_COLORS = {
   unscored: '#7d8a9a',
   cleared: '#23875a',
-  blocked: '#d4301f',
+  blocked: '#8b0f0f',
   serviceArea: '#1f6feb',
   depot: '#13233a',
   busStop: '#0e7490',

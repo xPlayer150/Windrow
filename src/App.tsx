@@ -10,6 +10,7 @@ import { RoadDataStatus } from './components/map/RoadDataStatus'
 import { getServiceArea } from './data/serviceAreas'
 import { useOperationConfig } from './hooks/useOperationConfig'
 import { useCityStreets } from './hooks/useCityStreets'
+import { useClosedRoads } from './hooks/useClosedRoads'
 import { useRoadNetwork } from './hooks/useRoadNetwork'
 import { useTransitData } from './hooks/useTransitData'
 import { useWeather } from './hooks/useWeather'
@@ -41,6 +42,8 @@ export default function App() {
     return network ? listNamedRoads(network).map((r) => ({ name: r.name, roadClass: r.roadClass })) : []
   }, [cityStreets, network])
   const roadSource = cityStreets.status === 'ready' && cityStreets.streets.length > 0 ? 'city' : network ? 'osm' : 'none'
+  const closedNames = useMemo(() => config.instructions.filter((i) => i.kind === 'close_road').map((i) => i.target), [config.instructions])
+  const closedRoads = useClosedRoads(area, closedNames, network)
   const alerts = deriveAlerts(config, weather, roads, transit)
 
   const handlePlaceDepot = useCallback(
@@ -86,6 +89,7 @@ export default function App() {
               network={network}
               depots={config.depots}
               busStops={busStops}
+              closedRoads={closedRoads}
               placingDepot={placingDepot}
               onPlaceDepot={handlePlaceDepot}
             />

@@ -1,0 +1,76 @@
+@import 'tailwindcss';
+
+/*
+ * Windrow design tokens.
+ * Surfaces are snow / cool grey; navigation and text are deep navy;
+ * blue marks active operations. Priority, cleared and blocked colours
+ * are reserved for map semantics and must not be reused decoratively.
+ */
+@theme {
+  --font-sans: 'Public Sans Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-snow: #f7f9fb;
+  --color-frost: #eef2f6;
+  --color-ice: #dde4ec;
+  --color-steel: #8a97a8;
+  --color-slate: #4a5868;
+  --color-navy: #13233a;
+  --color-navy-deep: #0d1a2c;
+
+  --color-signal: #1f6feb;
+  --color-signal-soft: #e3eefe;
+
+  --color-priority-critical: #8e1c58;
+  --color-priority-high: #e0662b;
+  --color-priority-medium: #d8a40a;
+  --color-priority-low: #6f93b8;
+
+  --color-cleared: #23875a;
+  --color-blocked: #d4301f;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-snow text-navy antialiased;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Leaflet controls restyled to match the dashboard surfaces. */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: var(--color-frost);
+}
+
+.leaflet-control-layers,
+.leaflet-bar {
+  border: 1px solid var(--color-ice) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 1px 2px rgb(19 35 58 / 0.08) !important;
+}
+
+.leaflet-control-layers-expanded {
+  padding: 8px 10px;
+  color: var(--color-navy);
+  font-size: 12px;
+}

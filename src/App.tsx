@@ -1,0 +1,85 @@
+import { useCallback, useMemo, useState } from 'react'
+import { AnalyticsPanel } from './components/analytics/AnalyticsPanel'
+import { ConfigurationPanel } from './components/configuration/ConfigurationPanel'
+import { TopBar } from './components/dashboard/TopBar'
+import { deriveAlerts } from './components/fleet/alerts'
+import { FleetPanel } from './components/fleet/FleetPanel'
+import { OperationsMap } from './components/map/OperationsMap'
+import { RoadDataStatus } from './components/map/RoadDataStatus'
+import { getServiceArea } from './data/serviceAreas'
+import { useOperationConfig } from './hooks/useOperationConfig'
+import { useRoadNetwork } from './hooks/useRoadNetwork'
+import { useTransitData } from './hooks/useTransitData'
+import { useWeather } from './hooks/useWeather'
+import type { LngLat } from './types/geo'
+import type { SimulationStatus } from './types/simulation'
+import { inBBox } from './utils/geo'
+
+export default function App() {
+  const [config, dispatch] = useOperationConfig()
+  const [placingDepot, setPlacingDepot] = useState(false)
+  const area = getServiceArea(config.serviceAreaId)
+
+  const { weather, retry: retryWeather } = useWeather(area.center[0], area.center[1])
+  const { roads, fetchLive } = useRoadNetwork(area)
+  const transit = useTransitData()
+
+  // The optimization engine is the next build stage; until then no plan exists.
+  const simulationStatus: SimulationStatus = 'no_plan'
+
+  const busStops = useMemo(() => transit.stops.filter((s) => inBBox(s.position, area.bbox)), [transit.stops, area.bbox])
+  const alerts = deriveAlerts(config, weather, roads, transit)
+
+  const handlePlaceDepot = useCallback(
+    (position: LngLat) => {
+      dispatch({ type: 'add_depot', position })
+      setPlacingDepot(false)
+    },
+    [dispatch],
+  )
+
+  const handleAreaChange = useCallback(
+    (serviceAreaId: string) => {
+      setPlacingDepot(false)
+      dispatch({ type: 'set_service_area', serviceAreaId })
+    },
+    [dispatch],
+  )
+
+  return (
+    <div className="flex h-full min-w-[1100px] flex-col">
+      <TopBar
+        serviceAreaId={config.serviceAreaId}
+        onServiceAreaChange={handleAreaChange}
+        simulationStatus={simulationStatus}
+        weather={weather}
+        simulatedWeather={config.simulatedWeather}
+        onRetryWeather={retryWeather}
+      />
+      <div className="flex min-h-0 flex-1">
+        <ConfigurationPanel
+          config={config}
+          dispatch={dispatch}
+          placingDepot={placingDepot}
+          onTogglePlacingDepot={() => setPlacingDepot((p) => !p)}
+          forecastFailed={weather.status === 'error'}
+        />
+        <main className="flex min-w-0 flex-1 flex-col">
+          <div className="relative min-h-0 flex-1">
+            <OperationsMap
+              area={area}
+              network={roads.status === 'ready' ? roads.network : null}
+              depots={config.depots}
+              busStops={busStops}
+              placingDepot={placingDepot}
+              onPlaceDepot={handlePlaceDepot}
+            />
+            <RoadDataStatus state={roads} onFetchLive={fetchLive} />
+          </div>
+          <AnalyticsPanel weather={weather} simulatedWeather={config.simulatedWeather.enabled} />
+        </main>
+        <FleetPanel config={config} alerts={alerts} dispatch={dispatch} />
+      </div>
+    </div>
+  )
+}

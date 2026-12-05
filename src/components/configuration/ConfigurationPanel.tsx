@@ -1,0 +1,34 @@
+import type { Dispatch } from 'react'
+import type { ConfigAction } from '../../hooks/useOperationConfig'
+import type { OperationConfig } from '../../types/operation'
+import { DepotSetup } from './DepotSetup'
+import { FleetSetup } from './FleetSetup'
+import { PriorityWeights } from './PriorityWeights'
+import { SimulatedWeatherControls } from './SimulatedWeatherControls'
+import { SpecialInstructions } from './SpecialInstructions'
+
+interface ConfigurationPanelProps {
+  config: OperationConfig
+  dispatch: Dispatch<ConfigAction>
+  placingDepot: boolean
+  onTogglePlacingDepot: () => void
+  forecastFailed: boolean
+}
+
+export function ConfigurationPanel({ config, dispatch, placingDepot, onTogglePlacingDepot, forecastFailed }: ConfigurationPanelProps) {
+  const available = config.plows.filter((p) => p.available).length
+  return (
+    <aside aria-label="Operation setup" className="flex w-[300px] shrink-0 flex-col border-r border-ice bg-white">
+      <div className="border-b border-ice px-4 py-3">
+        <h1 className="text-[15px] font-semibold">Operation setup</h1>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <FleetSetup plowCount={config.plows.length} availableCount={available} dispatch={dispatch} />
+        <DepotSetup depots={config.depots} placing={placingDepot} onTogglePlacing={onTogglePlacingDepot} dispatch={dispatch} />
+        <PriorityWeights weights={config.weights} weatherInfluence={config.weatherInfluence} dispatch={dispatch} />
+        <SimulatedWeatherControls value={config.simulatedWeather} forecastFailed={forecastFailed} dispatch={dispatch} />
+        <SpecialInstructions instructions={config.instructions} dispatch={dispatch} />
+      </div>
+    </aside>
+  )
+}

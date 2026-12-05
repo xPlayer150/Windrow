@@ -3,6 +3,7 @@ import { useEffect, useState, type Dispatch, memo } from 'react'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { IncidentKind, OperationConfig, ReplanRecord } from '../../types/operation'
 import { formatSimClock } from '../../utils/format'
+import { BUTTON, ICON } from '../common/buttons'
 import { Section } from '../common/Section'
 import { RoadCombobox, type RoadOption } from '../configuration/RoadCombobox'
 
@@ -53,22 +54,22 @@ function IncidentControlsInner({ config, dispatch, roads, placingArea, onToggleP
           type="button"
           onClick={apply}
           disabled={!road.trim()}
-          className="h-8 w-full rounded-md bg-navy px-3 text-sm font-medium text-white disabled:opacity-40"
+          className={`${BUTTON.primary} w-full`}
         >
-          {action === 'close_road' ? 'Close road and replan' : 'Prioritize road and replan'}
+          {action === 'close_road' ? 'Close road' : 'Prioritize road'}
         </button>
         <button
           type="button"
           onClick={onTogglePlacingArea}
           aria-pressed={placingArea}
-          className={`flex h-8 w-full items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium ${placingArea ? 'border-signal bg-frost text-signal' : 'border-ice text-navy hover:bg-frost'}`}
+          className={`${placingArea ? BUTTON.selected : BUTTON.secondary} w-full`}
         >
-          <MapPin className="h-4 w-4" aria-hidden="true" />
-          {placingArea ? 'Click the map to pick the area' : 'Prioritize an area on the map'}
+          <MapPin className={ICON} aria-hidden="true" />
+          {placingArea ? 'Click the map to pick the area' : 'Prioritize an area'}
         </button>
         <div className="flex items-center gap-2 rounded-md border border-ice px-2 py-1.5 text-sm">
           <CloudSnow className="h-4 w-4 shrink-0 text-signal" aria-hidden="true" />
-          <span className="flex-1">
+          <span className="flex-1 whitespace-nowrap">
             Snowfall <span className="font-semibold tabular-nums">{rate} cm/h</span>
             <span className="ml-1 text-xs text-slate">{w.enabled ? 'simulated' : 'off'}</span>
           </span>
@@ -76,19 +77,19 @@ function IncidentControlsInner({ config, dispatch, roads, placingArea, onToggleP
             type="button"
             onClick={() => setRate(rate - SNOW_STEP)}
             disabled={rate <= 0}
-            className="rounded p-1 enabled:hover:bg-frost disabled:opacity-40"
+            className={`${BUTTON.icon} disabled:opacity-40`}
             aria-label={`Decrease snowfall by ${SNOW_STEP} cm/h`}
           >
-            <Minus className="h-3.5 w-3.5" />
+            <Minus className={ICON} aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => setRate(rate + SNOW_STEP)}
             disabled={rate >= 10}
-            className="rounded p-1 enabled:hover:bg-frost disabled:opacity-40"
+            className={`${BUTTON.icon} disabled:opacity-40`}
             aria-label={`Increase snowfall by ${SNOW_STEP} cm/h`}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className={ICON} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -174,7 +175,7 @@ export function ReplanToast({ history }: { history: ReplanRecord[] }) {
           type="button"
           onClick={() => setDismissed(latest.revision)}
           aria-label="Dismiss"
-          className="-mr-1 rounded p-0.5 text-steel hover:bg-frost hover:text-navy"
+          className={`-mr-1 ${BUTTON.icon}`}
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

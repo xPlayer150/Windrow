@@ -5,11 +5,11 @@ import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { RoadNetwork } from '../../types/geo'
 import type { OperationConfig } from '../../types/operation'
 import type { ClearingPlan } from '../../types/plan'
-import { formatDuration, formatKm, formatPct, formatSimClock } from '../../utils/format'
+import { formatDuration, formatKm, formatPct } from '../../utils/format'
 import { VEHICLE_STATUS_LABEL, type SimulationSnapshot } from '../../algorithms/simulation/engine'
 import { CollapsedRail, PanelToggle } from '../common/PanelToggle'
+import { BUTTON, ICON } from '../common/buttons'
 import { Section } from '../common/Section'
-import { SourceTag } from '../common/SourceTag'
 import { PRIORITY_COLORS } from '../map/mapStyle'
 import type { Alert } from './alerts'
 
@@ -21,15 +21,6 @@ const ALERT_ICON = {
 
 /** Segments listed for the selected plow before "show all". */
 const SEGMENT_LIST_LIMIT = 60
-
-function Count({ label, value, tone }: { label: string; value: number; tone: string }) {
-  return (
-    <div>
-      <div className={`text-2xl font-semibold tabular-nums ${tone}`}>{value}</div>
-      <div className="text-xs text-slate">{label}</div>
-    </div>
-  )
-}
 
 interface FleetPanelProps {
   config: OperationConfig
@@ -84,10 +75,8 @@ function FleetPanelInner(props: FleetPanelProps) {
   }
 
   const available = config.plows.filter((p) => p.available).length
-  const unavailable = config.plows.length - available
   const depotName = new Map(config.depots.map((d) => [d.id, d.name]))
   const routes = new Map(plan?.routes.map((r) => [r.plowId, r]) ?? [])
-  const active = plan?.routes.filter((r) => r.servicedSegmentIds.length > 0 && r.stoppedAtMin === undefined).length ?? 0
   const selected = selectedPlowId ? routes.get(selectedPlowId) : undefined
   const selectedLabel = config.plows.find((p) => p.id === selectedPlowId)?.label
   const vehicles = new Map(simulation?.vehicles.map((v) => [v.plowId, v]) ?? [])
@@ -95,46 +84,26 @@ function FleetPanelInner(props: FleetPanelProps) {
   return (
     <aside
       aria-label="Fleet operations"
-      className={fill ? 'flex min-h-0 w-full flex-1 flex-col bg-white' : 'flex w-[292px] shrink-0 flex-col border-l border-ice bg-white xl:w-[320px]'}
+      className={fill ? 'flex min-h-0 w-full flex-1 flex-col bg-white' : 'flex w-[272px] shrink-0 flex-col border-l border-ice bg-white xl:w-[296px]'}
     >
-      <div className="flex items-center justify-between border-b border-ice py-2.5 pl-2 pr-4">
-        {fill ? <span /> : <PanelToggle side="right" collapsed={false} label="Fleet panel" onToggle={onToggleCollapsed} />}
-        <h2 className="text-[15px] font-semibold">Fleet</h2>
+      <div className="flex items-center gap-2 border-b border-ice py-2.5 pl-2 pr-3">
+        {fill ? null : <PanelToggle side="right" collapsed={false} label="Fleet panel" onToggle={onToggleCollapsed} />}
+        <h2 className={`flex-1 text-[15px] font-semibold ${fill ? 'pl-2' : ''}`}>Fleet</h2>
+        <button
+          type="button"
+          onClick={onDownloadMaps}
+          disabled={!plan?.routes.some((r) => r.servicedSegmentIds.length) || exportingMaps}
+          title="Printable maps: an overview by priority, then one route sheet per plow"
+          className={`${BUTTON.secondary} h-7 px-2.5 text-[13px]`}
+        >
+          <FileDown className={ICON} aria-hidden="true" />
+          {exportingMaps ? 'Preparing…' : 'Route maps'}
+        </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Section title="Status">
-          <div className="grid grid-cols-3 gap-2">
-            <Count label="Available" value={available} tone="text-navy" />
-            <Count label="With routes" value={active} tone="text-signal" />
-            <Count label="Unavailable" value={unavailable} tone={unavailable ? 'text-blocked' : 'text-steel'} />
-          </div>
-          <div className="mt-3 flex items-center justify-between text-sm">
-            <span className="text-slate">Fleet completion estimate</span>
-            {simulation ? (
-              <span className="font-semibold tabular-nums" title={`Planned finish at ${formatSimClock(simulation.clearingDoneMin)} (simulated)`}>
-                {simulation.clockMin >= simulation.clearingDoneMin ? 'All cleared' : `${formatDuration(simulation.clearingDoneMin - simulation.clockMin)} left`}
-              </span>
-            ) : plan && plan.routes.length ? (
-              <span className="font-semibold tabular-nums">{formatDuration(plan.totals.completionMin)}</span>
-            ) : (
-              <SourceTag kind="placeholder" />
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onDownloadMaps}
-            disabled={!plan?.routes.some((r) => r.servicedSegmentIds.length) || exportingMaps}
-            title="Printable maps: an overview by priority, then one route sheet per plow with the order of streets"
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-md border border-ice px-3 py-1.5 text-sm font-medium text-navy enabled:hover:bg-frost disabled:opacity-50"
-          >
-            <FileDown className="h-4 w-4" aria-hidden="true" />
-            {exportingMaps ? 'Preparing maps…' : 'Download route maps (PDF)'}
-          </button>
-        </Section>
-
         {runExtras}
 
-        <Section title="Snowplows" aside={plan?.routes.length ? 'Click a plow to see its route' : undefined}>
+        <Section title="Snowplows" aside={`${available} of ${config.plows.length} available`}>
           <ul className="space-y-1">
             {config.plows.map((p) => {
               const r = routes.get(p.id)
@@ -221,10 +190,10 @@ function FleetPanelInner(props: FleetPanelProps) {
           }
         >
           {!plan || plan.routes.length === 0 ? (
-            <p className="text-sm text-slate">No plan yet. A plan is built once roads load and at least one plow is available.</p>
+            <p className="text-sm text-slate">No plan yet. It's built once roads load and a plow is available.</p>
           ) : !selected ? (
             <div className="space-y-2 text-sm text-slate">
-              <p>Select a plow to list its segments in clearing order.</p>
+              <p>Select a plow to see its route.</p>
               <dl className="grid grid-cols-[1fr_auto] gap-y-1 tabular-nums">
                 <dt>Clearing distance</dt>
                 <dd className="text-right text-navy">{formatKm(plan.totals.serviceDistanceM)}</dd>
@@ -258,7 +227,7 @@ function FleetPanelInner(props: FleetPanelProps) {
           )}
         </Section>
 
-        <Section title="Alerts" aside={alerts.length || undefined}>
+        <Section title="Alerts" aside={alerts.length || undefined} collapsible>
           <AlertList alerts={alerts} />
         </Section>
       </div>

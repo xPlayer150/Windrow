@@ -2,6 +2,8 @@ import { X } from 'lucide-react'
 import { useState, type Dispatch, type FormEvent } from 'react'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { InstructionKind, SpecialInstruction } from '../../types/operation'
+import { BUTTON, ICON } from '../common/buttons'
+import { InfoTip } from '../common/InfoTip'
 import { Section } from '../common/Section'
 import { RoadCombobox, type RoadOption } from './RoadCombobox'
 
@@ -11,6 +13,15 @@ const INSTRUCTION_LABELS: Record<InstructionKind, string> = {
   focus_area: 'Give an area extra attention',
   prioritize_facility: 'Prioritize access to a facility',
   plow_unavailable: 'Mark a snowplow unavailable',
+}
+
+/** Button text names the action it takes. */
+const ACTION_LABELS: Record<InstructionKind, string> = {
+  close_road: 'Close road',
+  prioritize_segment: 'Prioritize road',
+  focus_area: 'Add focus area',
+  prioritize_facility: 'Prioritize facility',
+  plow_unavailable: 'Mark unavailable',
 }
 
 const TARGET_HINT: Record<InstructionKind, string> = {
@@ -44,7 +55,22 @@ export function SpecialInstructions({ instructions, roads, roadSource, dispatch 
   }
 
   return (
-    <Section title="Special instructions" aside={instructions.length || undefined}>
+    <Section
+      title="Special instructions"
+      aside={
+        <span className="flex items-center gap-1">
+          {instructions.length || null}
+          <InfoTip label="About special instructions">
+            During a run, a change here replans from the current minute and keeps finished work.{' '}
+            {roadSource === 'city'
+              ? `Road names: ${roads.length.toLocaleString()} streets from City of Mississauga open data.`
+              : roadSource === 'osm'
+                ? 'City street list unavailable; road names come from OpenStreetMap.'
+                : 'The City street list is still loading.'}
+          </InfoTip>
+        </span>
+      }
+    >
       <form onSubmit={submit} className="space-y-2">
         <select
           value={kind}
@@ -69,20 +95,11 @@ export function SpecialInstructions({ instructions, roads, roadSource, dispatch 
               className="h-8 min-w-0 flex-1 rounded-md border border-ice px-2 text-sm placeholder:text-steel"
             />
           )}
-          <button type="submit" disabled={!target.trim()} className="h-8 rounded-md bg-navy px-3 text-sm font-medium text-white disabled:opacity-40">
-            Add
-          </button>
         </div>
+        <button type="submit" disabled={!target.trim()} className={`${BUTTON.secondary} w-full`}>
+          {ACTION_LABELS[kind]}
+        </button>
       </form>
-      {pickRoad ? (
-        <p className="mt-2 text-xs text-slate">
-          {roadSource === 'city'
-            ? `${roads.length.toLocaleString()} streets from City of Mississauga open data.`
-            : roadSource === 'osm'
-              ? 'City street list unavailable. Showing roads from OpenStreetMap.'
-              : 'Loading City street list. You can also load roads from the map.'}
-        </p>
-      ) : null}
       {instructions.length > 0 ? (
         <ul className="mt-3 space-y-1.5">
           {instructions.map((i) => (
@@ -93,16 +110,15 @@ export function SpecialInstructions({ instructions, roads, roadSource, dispatch 
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'remove_instruction', id: i.id })}
-                className="rounded p-0.5 text-steel hover:text-navy"
-                aria-label="Remove instruction"
+                className={BUTTON.icon}
+                aria-label={`Remove: ${INSTRUCTION_LABELS[i.kind]} ${i.target}`}
               >
-                <X className="h-3.5 w-3.5" />
+                <X className={ICON} aria-hidden="true" />
               </button>
             </li>
           ))}
         </ul>
       ) : null}
-      <p className="mt-2 text-xs text-slate">During a run, a change here replans from the current minute and keeps finished work.</p>
     </Section>
   )
 }

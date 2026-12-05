@@ -110,7 +110,8 @@ const RoadLayer = memo(function RoadLayer({ network, priorities, groups, onSelec
         const p = f?.properties
         if (!p?.required) return { color: MAP_COLORS.unscored, weight: 1.5, opacity: 0.4 }
         const tier = priorities?.get(p.id)?.tier
-        return { color: tier ? PRIORITY_COLORS[tier] : MAP_COLORS.unscored, weight: tier === 'critical' ? 4.5 : tier === 'high' ? 4 : 3, opacity: 0.9 }
+        // Width steps down with priority so the important roads read first where lines meet.
+        return { color: tier ? PRIORITY_COLORS[tier] : MAP_COLORS.unscored, weight: tier ? TIER_WEIGHT[tier] : 2.5, opacity: 0.9 }
       }}
       onEachFeature={(f, layer) => {
         const p = f.properties as SegmentProps
@@ -124,15 +125,17 @@ const RoadLayer = memo(function RoadLayer({ network, priorities, groups, onSelec
   )
 })
 
-/** Navy casing behind the selected segment. */
+const TIER_WEIGHT = { critical: 4.5, high: 3.5, medium: 2.75, low: 2.25 } as const
+
+/** Selected road: a translucent accent halo plus a thin dark core, so the road stands out without hiding its neighbours. */
 function SelectedSegment({ network, id }: { network: RoadNetwork; id: string }) {
   const seg = network.segments.get(id)
   if (!seg) return null
   const positions = seg.geometry.map(([lng, lat]) => [lat, lng] as [number, number])
   return (
     <>
-      <Polyline positions={positions} interactive={false} pathOptions={{ color: '#ffffff', weight: 11, opacity: 0.95 }} />
-      <Polyline positions={positions} interactive={false} pathOptions={{ color: MAP_COLORS.selected, weight: 7, opacity: 1 }} />
+      <Polyline positions={positions} interactive={false} pathOptions={{ color: MAP_COLORS.highlight, weight: 14, opacity: 0.3, lineCap: 'round' }} />
+      <Polyline positions={positions} interactive={false} pathOptions={{ color: MAP_COLORS.selected, weight: 3.5, opacity: 1, lineCap: 'round' }} />
     </>
   )
 }

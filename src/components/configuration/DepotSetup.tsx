@@ -2,6 +2,7 @@ import { MapPin, Trash2 } from 'lucide-react'
 import type { Dispatch } from 'react'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
 import type { Depot } from '../../types/fleet'
+import { BUTTON, ICON } from '../common/buttons'
 import { Section } from '../common/Section'
 import { SourceTag } from '../common/SourceTag'
 
@@ -29,10 +30,10 @@ export function DepotSetup({ depots, placing, onTogglePlacing, dispatch }: Depot
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'remove_depot', depotId: d.id })}
-                className="rounded p-1 text-steel hover:bg-frost hover:text-blocked"
+                className={`${BUTTON.icon} hover:text-blocked`}
                 aria-label={`Remove ${d.name}`}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className={ICON} aria-hidden="true" />
               </button>
             ) : null}
           </li>
@@ -42,14 +43,12 @@ export function DepotSetup({ depots, placing, onTogglePlacing, dispatch }: Depot
         type="button"
         onClick={onTogglePlacing}
         aria-pressed={placing}
-        className={`mt-3 inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium ${
-          placing ? 'border-signal bg-signal text-white' : 'border-ice text-navy hover:bg-frost'
-        }`}
+        className={`mt-3 ${placing ? BUTTON.selected : BUTTON.secondary}`}
+        title={depots.some((d) => d.isSample) ? 'Your first placed depot replaces the sample' : undefined}
       >
-        <MapPin className="h-4 w-4" aria-hidden="true" />
-        {placing ? 'Cancel placing' : 'Place depot on map'}
+        <MapPin className={ICON} aria-hidden="true" />
+        {placing ? 'Cancel' : 'Place depot'}
       </button>
-      {depots.some((d) => d.isSample) ? <p className="mt-2 text-xs text-slate">Your first placed depot replaces the sample.</p> : null}
     </Section>
   )
 }

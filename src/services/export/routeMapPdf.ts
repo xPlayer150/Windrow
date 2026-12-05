@@ -5,6 +5,7 @@ import type { LngLat, RoadNetwork } from '../../types/geo'
 import type { ClearingPlan, VehicleRoute } from '../../types/plan'
 import type { PriorityTier } from '../../types/priority'
 import { formatDuration, formatKm } from '../../utils/format'
+import { CLOSED_COLOR, PRIORITY_COLORS } from '../../theme/palette'
 import { BRAND, LETTERS, LOGO_BOX, MARK_INK, MARK_SKY } from '../../components/dashboard/logoPaths'
 
 /**
@@ -41,8 +42,8 @@ const PANEL = { x: MAP.x + MAP.w + 10, y: M, w: PANEL_W, h: PAGE.h - 2 * M }
 const NAVY = BRAND.navy
 const SLATE = '#4a5b70'
 const ROAD_GREY = '#c9d1db'
-const CLOSED = '#8b0f0f'
-const TIER_COLORS: Record<PriorityTier, string> = { critical: '#8e1c58', high: '#e0662b', medium: '#d8a40a', low: '#6f93b8' }
+const CLOSED = CLOSED_COLOR
+const TIER_COLORS: Record<PriorityTier, string> = PRIORITY_COLORS
 const TIER_WIDTH: Record<PriorityTier, number> = { critical: 2.4, high: 1.9, medium: 1.4, low: 1 }
 const TIER_LABEL: Record<PriorityTier, string> = {
   critical: 'Critical priority',

@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment files hold API keys. Commit only .env.example.
+.env
+.env.*
+!.env.example

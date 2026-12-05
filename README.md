@@ -33,7 +33,9 @@ npm run build    # type-check and production build
 npm run lint     # oxlint
 ```
 
-Requires Node 20 or newer. No environment variables are needed; see
+Requires Node 20.19 or newer. No environment variables are needed. To use a
+CARTO basemaps key, copy `.env.example` to `.env` and set
+`VITE_CARTO_BASEMAPS_KEY`. See
 `.env.example` for optional data-source overrides and
 `public/data/README.md` for adding road and MiWay data.
 

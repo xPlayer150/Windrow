@@ -8,11 +8,17 @@
  *   MiWay bus stops   City of Mississauga ArcGIS, MiWay_Asset_Information layer 0
  *   Facilities        OpenStreetMap via Overpass (ODbL, © OpenStreetMap contributors)
  *
+ * After the GTFS download, `transitSummary` condenses the feed into
+ * public/data/miway/transit-summary.json (routes, shapes, stops, trip counts) using
+ * src/services/transit/gtfsSummary.ts, so the browser never loads stop_times.txt.
+ * Run it alone with: npm run fetch-data transitSummary
+ *
  * MiWay data: City of Mississauga Terms of Use,
  * http://www5.mississauga.ca/research_catalogue/CityofMississauga_TermsofUse.pdf
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync, readFileSync, createReadStream } from 'node:fs'
+import { createInterface } from 'node:readline'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -58,6 +64,44 @@ async function busStops() {
   console.log(`MiWay bus stops: ${features.length} features`)
 }
 
+async function transitSummary() {
+  const dir = out('miway', 'gtfs')
+  const read = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null)
+  for (const f of ['routes.txt', 'trips.txt', 'stops.txt', 'calendar_dates.txt', 'stop_times.txt']) {
+    if (!existsSync(join(dir, f))) throw new Error(`missing ${f}; run npm run fetch-data gtfs first`)
+  }
+  // Node strips the TypeScript types (Node 22.18+); the module has no imports.
+  const { createGtfsSummarizer, splitCsvLine } = await import('../src/services/transit/gtfsSummary.ts')
+  const summarizer = createGtfsSummarizer({
+    routesCsv: read('routes.txt'),
+    tripsCsv: read('trips.txt'),
+    stopsCsv: read('stops.txt'),
+    calendarDatesCsv: read('calendar_dates.txt'),
+    shapesCsv: read('shapes.txt'),
+  })
+  const lines = createInterface({ input: createReadStream(join(dir, 'stop_times.txt')), crlfDelay: Infinity })
+  let tripCol = -1
+  let stopCol = -1
+  let rows = 0
+  for await (const line of lines) {
+    if (tripCol < 0) {
+      const header = splitCsvLine(line.replace(/^\uFEFF/, '')).map((h) => h.trim())
+      tripCol = header.indexOf('trip_id')
+      stopCol = header.indexOf('stop_id')
+      if (tripCol < 0 || stopCol < 0) throw new Error('stop_times.txt has no trip_id or stop_id column')
+      continue
+    }
+    if (!line) continue
+    const cells = splitCsvLine(line)
+    summarizer.addStopTime(cells[tripCol].trim(), cells[stopCol].trim())
+    rows++
+  }
+  const summary = summarizer.finish()
+  writeFileSync(out('miway', 'transit-summary.json'), JSON.stringify(summary))
+  const shaped = summary.routes.filter((r) => r.shapes.length).length
+  console.log(`Transit summary: ${summary.routes.length} routes (${shaped} with shapes), ${summary.stops.length} stops, ${rows} stop times; trips counted for ${summary.serviceDate}`)
+}
+
 function facilityQuery([west, south, east, north]) {
   const pad = 0.015
   const b = `${south - pad},${west - pad},${north + pad},${east + pad}`
@@ -92,7 +136,7 @@ async function facilities() {
 }
 
 const only = process.argv.slice(2)
-const jobs = { gtfs, busStops, facilities }
+const jobs = { gtfs, transitSummary, busStops, facilities }
 for (const [name, job] of Object.entries(jobs)) {
   if (only.length && !only.includes(name)) continue
   if (name === 'gtfs' && existsSync(out('miway', 'gtfs', 'stops.txt')) && !only.includes('gtfs')) {

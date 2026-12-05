@@ -1,51 +1,61 @@
-import { useEffect, useState } from 'react'
-import { GTFS_DIR, loadGtfsRoutes, loadGtfsStops } from '../services/transit/gtfs'
-import { LOCAL_PATH, loadBusStopAssets } from '../services/transit/busStopAssets'
-import type { BusStop, DatasetStatus } from '../types/transit'
+import { useEffect, useMemo, useState } from 'react'
+import { GTFS_DIR, loadGtfs, SUMMARY_PATH, type GtfsDataset } from '../services/transit/gtfs'
+import { LOCAL_PATH, loadBusStopAssets, type AssetStop } from '../services/transit/busStopAssets'
+import { mergeStops } from '../services/transit/mergeStops'
+import type { BusStop, DatasetStatus, TransitRoute } from '../types/transit'
 
 export interface TransitData {
-  gtfsStops: DatasetStatus
-  gtfsRoutes: DatasetStatus
+  gtfs: DatasetStatus
   busStopAssets: DatasetStatus
+  /** GTFS stops merged with the asset layer; stops marked out of service are left out. */
   stops: BusStop[]
+  routes: TransitRoute[]
+  /** 'summary' = full feed (trip counts, shapes); 'stops-only' = stops.txt only; null = none. */
+  gtfsLevel: GtfsDataset['level'] | null
+  serviceDate: string | null
 }
 
-function settle<T>(
-  promise: Promise<T[] | null>,
-  expectedPath: string,
-  onData: (items: T[]) => void,
-  onStatus: (s: DatasetStatus) => void,
-  signal: AbortSignal,
-) {
-  onStatus({ status: 'loading' })
-  promise
-    .then((items) => {
-      if (signal.aborted) return
-      if (items === null) return onStatus({ status: 'missing', expectedPath })
-      onData(items)
-      onStatus({ status: 'ready', count: items.length, loadedAt: new Date().toISOString() })
-    })
-    .catch((error: unknown) => {
-      if (signal.aborted) return
-      onStatus({ status: 'error', message: error instanceof Error ? error.message : 'Unknown error' })
-    })
-}
+const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Unknown error')
 
-/** Loads MiWay datasets from public/data/miway. Missing files are reported, not faked. */
+/** Loads MiWay GTFS and the asset bus-stop layer. Missing files are reported, never faked. */
 export function useTransitData(): TransitData {
-  const [gtfsStops, setGtfsStops] = useState<DatasetStatus>({ status: 'not_loaded' })
-  const [gtfsRoutes, setGtfsRoutes] = useState<DatasetStatus>({ status: 'not_loaded' })
-  const [busStopAssets, setBusStopAssets] = useState<DatasetStatus>({ status: 'not_loaded' })
-  const [stops, setStops] = useState<BusStop[]>([])
+  const [gtfsData, setGtfsData] = useState<GtfsDataset | null>(null)
+  const [assets, setAssets] = useState<AssetStop[] | null>(null)
+  const [gtfs, setGtfs] = useState<DatasetStatus>({ status: 'loading' })
+  const [busStopAssets, setBusStopAssets] = useState<DatasetStatus>({ status: 'loading' })
 
   useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
-    settle(loadGtfsStops(signal), `public${GTFS_DIR}/stops.txt`, setStops, setGtfsStops, signal)
-    settle(loadGtfsRoutes(signal), `public${GTFS_DIR}/routes.txt`, () => {}, setGtfsRoutes, signal)
-    settle(loadBusStopAssets(signal), `public${LOCAL_PATH}`, () => {}, setBusStopAssets, signal)
-    return () => controller.abort()
+    let live = true
+    loadGtfs()
+      .then((d) => {
+        if (!live) return
+        if (!d) return setGtfs({ status: 'missing', expectedPath: `public${SUMMARY_PATH} or public${GTFS_DIR}/stops.txt` })
+        setGtfsData(d)
+        setGtfs({
+          status: 'ready',
+          count: d.stops.length,
+          loadedAt: new Date().toISOString(),
+          detail: d.level === 'summary' ? `${d.routes.length} routes, trips for ${d.serviceDate}` : 'stops.txt only: no trip counts or route shapes',
+        })
+      })
+      .catch((e: unknown) => live && setGtfs({ status: 'error', message: errorText(e) }))
+    loadBusStopAssets()
+      .then((d) => {
+        if (!live) return
+        if (!d) return setBusStopAssets({ status: 'missing', expectedPath: `public${LOCAL_PATH}` })
+        setAssets(d.stops)
+        setBusStopAssets({ status: 'ready', count: d.stops.length, loadedAt: new Date().toISOString(), detail: d.source === 'live' ? 'live ArcGIS layer' : 'local export' })
+      })
+      .catch((e: unknown) => live && setBusStopAssets({ status: 'error', message: errorText(e) }))
+    return () => {
+      live = false
+    }
   }, [])
 
-  return { gtfsStops, gtfsRoutes, busStopAssets, stops }
+  const stops = useMemo(() => {
+    const merged = mergeStops(gtfsData?.stops ?? [], assets ?? [])
+    return merged.filter((s) => s.inService !== false)
+  }, [gtfsData, assets])
+
+  return { gtfs, busStopAssets, stops, routes: gtfsData?.routes ?? [], gtfsLevel: gtfsData?.level ?? null, serviceDate: gtfsData?.serviceDate ?? null }
 }

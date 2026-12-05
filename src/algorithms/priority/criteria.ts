@@ -58,26 +58,50 @@ export function facilityScore(nearby: { facility: Facility; distanceM: number }[
 
 /** Stops within this distance of a segment count as served by it. */
 export const TRANSIT_STOP_RADIUS_M = 40
-/** Number of stop "points" that saturates the transit score at 1. */
+/** Number of stop "points" that saturates the stop part of the transit score at 1. */
 export const TRANSIT_SATURATION = 3
+/** Scheduled bus trips per day along a road that saturate the route part at 1. */
+export const BUS_TRIPS_SATURATION = 300
 
 /**
- * Transit importance: each nearby stop contributes 1, +1 for each 2 routes beyond the first,
- * +0.5 if wheelchair accessible. Ridership, where published, scales the stop (median = ×1).
+ * Stop part: each nearby stop contributes 1, +0.5 per route beyond the first. When GTFS
+ * trip counts are loaded, a stop is scaled by its departures relative to the median stop
+ * (×0.5 to ×2).
  */
-export function transitScore(stops: BusStop[], medianRidership: number | null): number {
+export function stopScore(stops: BusStop[], medianTrips: number | null): number {
   let points = 0
   for (const s of stops) {
-    let p = 1 + Math.max(0, s.routeIds.length - 1) / 2 + (s.wheelchairBoarding === 1 ? 0.5 : 0)
-    if (s.ridership !== null && medianRidership) p *= Math.min(3, s.ridership / medianRidership)
+    let p = 1 + Math.max(0, s.routeIds.length - 1) / 2
+    if (s.tripsPerDay !== null && medianTrips) p *= Math.max(0.5, Math.min(2, s.tripsPerDay / medianTrips))
     points += p
   }
   return clamp01(points / TRANSIT_SATURATION)
 }
 
 /**
- * Pedestrian accessibility, x_pedestrian. No sidewalk or pedestrian-network
- * dataset is loaded yet, so every segment gets this neutral value. It shifts
- * all P_i equally and does not change the ranking. Disclosed in the inspector.
+ * Route part: buses that drive this road, from GTFS shapes matched to segments. Uses scheduled
+ * trips per day when known; otherwise 0.25 per matched route.
+ */
+export function routeScore(onRoute: { routeIds: string[]; tripsPerDay: number | null } | null | undefined): number {
+  if (!onRoute || onRoute.routeIds.length === 0) return 0
+  if (onRoute.tripsPerDay !== null) return clamp01(onRoute.tripsPerDay / BUS_TRIPS_SATURATION)
+  return clamp01(onRoute.routeIds.length * 0.25)
+}
+
+/** x_transit combines both parts so either can raise it and both together raise it more. */
+export const combineTransit = (stop: number, route: number) => 1 - (1 - stop) * (1 - route)
+
+/**
+ * Pedestrian accessibility, x_pedestrian. No sidewalk dataset is available, so this is an
+ * estimate from bus stops on the segment: people walk to every stop, wheelchair users need
+ * a cleared path to accessible stops, and riders wait at shelters.
+ * Roads with no stop get the neutral value.
  */
 export const PEDESTRIAN_NEUTRAL = 0.5
+export function pedestrianScore(stops: BusStop[]): number {
+  if (stops.length === 0) return PEDESTRIAN_NEUTRAL
+  let x = 0.6
+  if (stops.some((s) => s.accessible === true)) x += 0.25
+  if (stops.some((s) => s.hasShelter === true)) x += 0.15
+  return clamp01(x)
+}

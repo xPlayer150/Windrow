@@ -4,6 +4,7 @@ import { conditionsFromForecast, conditionsFromSimulation, weatherUrgency } from
 import type { Facility, RoadNetwork } from '../types/geo'
 import type { OperationConfig } from '../types/operation'
 import type { BusStop } from '../types/transit'
+import type { SegmentTransit } from '../algorithms/transit/matchRoutes'
 import type { WeatherLoadState } from '../types/weather'
 
 export interface PriorityState {
@@ -22,6 +23,7 @@ export function usePriorities(
   weather: WeatherLoadState,
   facilities: Facility[] | null,
   stops: BusStop[] | null,
+  segmentTransit: Map<string, SegmentTransit> | null = null,
 ): PriorityState {
   const weights = useDeferredValue(config.weights)
   const lambda = useDeferredValue(config.weatherInfluence)
@@ -48,10 +50,11 @@ export function usePriorities(
             urgency,
             facilities,
             stops,
+            segmentTransit,
             prioritizedNames: prioritizedKey ? prioritizedKey.split('|') : [],
           })
         : null,
-    [network, weights, lambda, urgency, facilities, stops, prioritizedKey],
+    [network, weights, lambda, urgency, facilities, stops, segmentTransit, prioritizedKey],
   )
 
   return { result, urgency, urgencySource }

@@ -4,7 +4,7 @@ Windrow reads these files at runtime. They are not committed: run
 
     npm run fetch-data
 
-to download them (add `gtfs`, `busStops` or `facilities` to fetch one set).
+to download them (add `gtfs`, `transitSummary`, `busStops` or `facilities` to run one step).
 The app reports any missing file and keeps working.
 
 ## geographic/
@@ -23,9 +23,16 @@ The app reports any missing file and keeps working.
   `trips.txt`, `shapes.txt`, `stop_times.txt`, `calendar_dates.txt`).
   Source: https://www.mississauga.ca/miway-transit/developer-download/
   (zip: https://www.miapp.ca/GTFS/google_transit.zip).
+- `transit-summary.json`: built from `gtfs/` by `npm run fetch-data transitSummary`
+  (also runs after `gtfs`). Holds each route's main shapes and its trips on one
+  service day, plus each stop's routes and departures. The browser loads this instead of
+  the 88 MB `stop_times.txt`. Without it, only `stops.txt` is used (no trip counts or shapes).
 - `bus-stop-assets.geojson`: the City's MiWay Asset Bus Stops layer
   (`MiWay_Asset_Information/FeatureServer/0`) in WGS84. It records shelters
-  and accessibility but has no ridership field.
+  and accessibility but has no ridership field. Fields used: `Stop` (joins GTFS
+  `stop_code`), `Description_Location`, `Routes`, `Accessible`, `Shelter`, `ShelterType`,
+  `Owner`, `ServiceStatus` (`In_Service` is blank in every record). Set
+  `VITE_MIWAY_BUS_STOPS_URL` to the layer URL to query it live instead.
 
 Both MiWay datasets are published under the City of Mississauga Terms of Use,
 which allow use, modification and redistribution for any lawful purpose when

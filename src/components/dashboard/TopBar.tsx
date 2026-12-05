@@ -4,6 +4,7 @@ import { describeWeatherCode } from '../../services/weather/weatherCodes'
 import type { SimulationStatus } from '../../types/simulation'
 import type { SimulatedWeather, WeatherLoadState } from '../../types/weather'
 import { WindrowMark } from './WindrowMark'
+import { DataSources, type DataSourceRow } from './DataSources'
 import { SPEED_OPTIONS } from '../../algorithms/simulation/controller'
 import { formatSimClock } from '../../utils/format'
 
@@ -23,6 +24,7 @@ interface TopBarProps {
   onResume: () => void
   onReset: () => void
   onSpeedChange: (speed: number) => void
+  dataSources: DataSourceRow[]
 }
 
 const STATUS_TEXT: Record<SimulationStatus, string> = {
@@ -46,16 +48,16 @@ function WeatherReadout({ weather, simulated, onRetry }: { weather: WeatherLoadS
   }
   if (weather.status === 'ready') {
     const { current, hourly } = weather.forecast
-    const next24 = hourly.reduce((sum, h) => sum + h.snowfallCm, 0)
+    const next24 = hourly.reduce((sum, h) => sum + (h.snowfallCm ?? 0), 0)
     return (
-      <div className="flex items-center gap-3 text-sm" title={`Open-Meteo, updated ${new Date(weather.forecast.fetchedAt).toLocaleTimeString()}`}>
+      <div className="flex items-center gap-3 text-sm" title={`Live forecast from Open-Meteo, fetched ${new Date(weather.forecast.fetchedAt).toLocaleTimeString()}${weather.forecast.missing.length ? `. Not returned: ${weather.forecast.missing.join(', ')}` : ''}`}>
         <CloudSnow className="h-4 w-4 text-sky-300" aria-hidden="true" />
-        <span className="tabular-nums">{Math.round(current.temperatureC)}°C</span>
-        <span className="text-white/70">{describeWeatherCode(current.weatherCode)}</span>
+        <span className="tabular-nums">{current.temperatureC === null ? '—' : Math.round(current.temperatureC)}°C</span>
+        <span className="text-white/70">{current.weatherCode === null ? 'Conditions n/a' : describeWeatherCode(current.weatherCode)}</span>
         <span className="tabular-nums text-white/70">{next24.toFixed(1)} cm next 24 h</span>
         <span className="flex items-center gap-1 tabular-nums text-white/70">
           <Wind className="h-3.5 w-3.5" aria-hidden="true" />
-          {Math.round(current.windSpeedKmh)} km/h
+          {current.windSpeedKmh === null ? '—' : Math.round(current.windSpeedKmh)} km/h
         </span>
       </div>
     )
@@ -73,7 +75,7 @@ function WeatherReadout({ weather, simulated, onRetry }: { weather: WeatherLoadS
 
 export function TopBar(props: TopBarProps) {
   const { serviceAreaId, onServiceAreaChange, simulationStatus, weather, simulatedWeather, onRetryWeather } = props
-  const { clockMin, speed, onStart, onPause, onResume, onReset, onSpeedChange } = props
+  const { clockMin, speed, onStart, onPause, onResume, onReset, onSpeedChange, dataSources } = props
   const canRun = simulationStatus !== 'no_plan'
   const active = simulationStatus === 'running' || simulationStatus === 'paused' || simulationStatus === 'complete'
   const disabledReason = canRun || active ? undefined : 'Generate a clearing plan first'
@@ -112,7 +114,8 @@ export function TopBar(props: TopBarProps) {
         ) : null}
       </div>
 
-      <div className="ml-auto">
+      <div className="ml-auto flex items-center gap-3">
+        <DataSources rows={dataSources} />
         <WeatherReadout weather={weather} simulated={simulatedWeather} onRetry={onRetryWeather} />
       </div>
 

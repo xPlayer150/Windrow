@@ -24,6 +24,8 @@ import type { LngLat } from './types/geo'
 import type { SimulationStatus } from './types/simulation'
 import { roadTypeLabel, toDisplayName } from './services/geographic/cityStreets'
 import { inBBox } from './utils/geo'
+import { dataSourceRows } from './components/dashboard/dataSourceRows'
+import { matchRoutesToSegments } from './algorithms/transit/matchRoutes'
 
 export default function App() {
   const [config, dispatch] = useOperationConfig()
@@ -53,7 +55,9 @@ export default function App() {
   const closedNames = useMemo(() => config.instructions.filter((i) => i.kind === 'close_road').map((i) => i.target), [config.instructions])
   const closedRoads = useClosedRoads(area, closedNames, network)
   const facilities = facilitiesState.status === 'ready' ? facilitiesState.facilities : null
-  const priority = usePriorities(network, config, weather, facilities, transit.stops.length ? transit.stops : null)
+  // Bus routes along each road, from GTFS shapes (empty when only stops.txt is loaded).
+  const segmentTransit = useMemo(() => (network && transit.routes.length ? matchRoutesToSegments(network, transit.routes) : null), [network, transit.routes])
+  const priority = usePriorities(network, config, weather, facilities, transit.stops.length ? transit.stops : null, segmentTransit)
   // Selection resets when the area changes; derived instead of cleared in an effect.
   const selectedSegmentId = selected?.areaId === area.id && network?.segments.has(selected.segmentId) ? selected.segmentId : null
   const selectSegment = useCallback((segmentId: string | null) => setSelected(segmentId ? { areaId: config.serviceAreaId, segmentId } : null), [config.serviceAreaId])
@@ -68,6 +72,16 @@ export default function App() {
   const [selectedPlow, setSelectedPlow] = useState<string | null>(null)
   const selectedPlowId = selectedPlow && plan?.routes.some((r) => r.plowId === selectedPlow) ? selectedPlow : null
   const selectPlow = useCallback((id: string) => setSelectedPlow((cur) => (cur === id ? null : id)), [])
+  const dataSources = dataSourceRows({
+    weather,
+    simulatedWeather: config.simulatedWeather.enabled,
+    roads,
+    facilities:
+      facilitiesState.status === 'ready' ? { status: 'ready', count: facilitiesState.facilities.length, origin: facilitiesState.origin } : facilitiesState,
+    transit,
+    matchedSegments: segmentTransit?.size ?? 0,
+    simulationActive: sim.playback.status !== 'idle',
+  })
   const alerts = deriveAlerts(config, weather, roads, transit, plan)
 
   const handlePlaceDepot = useCallback(
@@ -102,6 +116,7 @@ export default function App() {
         onResume={sim.resume}
         onReset={sim.reset}
         onSpeedChange={sim.setSpeed}
+        dataSources={dataSources}
       />
       <div className="flex min-h-0 flex-1">
         <ConfigurationPanel

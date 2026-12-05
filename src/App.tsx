@@ -36,7 +36,6 @@ import type { PriorityTier } from './types/priority'
 import type { SimulationStatus } from './types/simulation'
 import { roadTypeLabel, toDisplayName } from './services/geographic/cityStreets'
 import { inBBox } from './utils/geo'
-import { dataSourceRows } from './components/dashboard/dataSourceRows'
 import { matchRoutesToSegments } from './algorithms/transit/matchRoutes'
 
 const ROAD_CREDIT: Record<RoadNetwork['source'], string> = {
@@ -209,22 +208,6 @@ export default function App() {
     setSelectedPlow((cur) => (cur === id ? null : id))
     setMapView('routes')
   }, [])
-  const dataSources = dataSourceRows({
-    weather,
-    simulatedWeather: config.simulatedWeather.enabled,
-    roads,
-    facilities:
-      facilitiesState.status === 'ready'
-        ? {
-            status: 'ready',
-            count: facilitiesState.facilities.length,
-            origin: facilitiesState.origin,
-          }
-        : facilitiesState,
-    transit,
-    matchedSegments: segmentTransit?.size ?? 0,
-    simulationActive: sim.playback.status !== 'idle',
-  })
   const [exporting, setExporting] = useState(false)
   const downloadMaps = useCallback(async () => {
     if (!network || !plan || plan.routes.length === 0) return
@@ -395,7 +378,6 @@ export default function App() {
         onResume={sim.resume}
         onReset={resetRun}
         onSpeedChange={sim.setSpeed}
-        dataSources={dataSources}
         account={<UserMenu />}
       />
       {wide ? (

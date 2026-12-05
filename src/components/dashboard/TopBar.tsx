@@ -5,7 +5,6 @@ import { describeWeatherCode } from '../../services/weather/weatherCodes'
 import type { SimulationStatus } from '../../types/simulation'
 import type { SimulatedWeather, WeatherLoadState } from '../../types/weather'
 import { WindrowLogo, WindrowMark } from './WindrowMark'
-import { DataSources, type DataSourceRow } from './DataSources'
 import { SPEED_OPTIONS } from '../../algorithms/simulation/controller'
 import { formatSimClock } from '../../utils/format'
 
@@ -25,17 +24,8 @@ interface TopBarProps {
   onResume: () => void
   onReset: () => void
   onSpeedChange: (speed: number) => void
-  dataSources: DataSourceRow[]
   /** Signed-in user's menu, at the far right. */
   account?: ReactNode
-}
-
-const STATUS_TEXT: Record<SimulationStatus, string> = {
-  no_plan: 'Planning',
-  ready: 'Plan ready',
-  running: 'Simulation running',
-  paused: 'Simulation paused',
-  complete: 'Simulation complete',
 }
 
 function WeatherReadout({ weather, simulated, onRetry }: { weather: WeatherLoadState; simulated: SimulatedWeather; onRetry: () => void }) {
@@ -84,7 +74,7 @@ function WeatherReadout({ weather, simulated, onRetry }: { weather: WeatherLoadS
 
 export function TopBar(props: TopBarProps) {
   const { serviceAreaId, onServiceAreaChange, simulationStatus, weather, simulatedWeather, onRetryWeather } = props
-  const { clockMin, speed, onStart, onPause, onResume, onReset, onSpeedChange, dataSources, account } = props
+  const { clockMin, speed, onStart, onPause, onResume, onReset, onSpeedChange, account } = props
   const canRun = simulationStatus !== 'no_plan'
   const active = simulationStatus === 'running' || simulationStatus === 'paused' || simulationStatus === 'complete'
   const disabledReason = canRun || active ? undefined : 'Generate a clearing plan first'
@@ -114,20 +104,17 @@ export function TopBar(props: TopBarProps) {
         </select>
       </label>
 
-      <div className="flex items-center gap-2 whitespace-nowrap text-sm" role="status">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${simulationStatus === 'running' ? 'bg-signal' : 'bg-white/40'}`} aria-hidden="true" />
-        <span className={`whitespace-nowrap ${active ? 'hidden xl:inline' : 'hidden sm:inline'}`}>{STATUS_TEXT[simulationStatus]}</span>
-        {active ? (
-          <span className="tabular-nums text-white/70" title="Simulated time since Start. Not real time; no vehicles are being tracked.">
-            {formatSimClock(clockMin)}
-          </span>
-        ) : null}
-      </div>
+      {active ? (
+        <span
+          className="whitespace-nowrap text-sm tabular-nums text-white/70"
+          role="status"
+          title="Simulated time since Start. Not real time; no vehicles are being tracked."
+        >
+          {formatSimClock(clockMin)}
+        </span>
+      ) : null}
 
       <div className="ml-auto hidden items-center gap-3 sm:flex">
-        <div className="hidden xl:block">
-          <DataSources rows={dataSources} />
-        </div>
         <WeatherReadout weather={weather} simulated={simulatedWeather} onRetry={onRetryWeather} />
       </div>
 

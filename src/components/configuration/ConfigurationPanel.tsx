@@ -5,6 +5,7 @@ import { DepotSetup } from './DepotSetup'
 import { FleetSetup } from './FleetSetup'
 import { PriorityWeights } from './PriorityWeights'
 import { SimulatedWeatherControls } from './SimulatedWeatherControls'
+import type { RoadOption } from './RoadCombobox'
 import { SpecialInstructions } from './SpecialInstructions'
 
 interface ConfigurationPanelProps {
@@ -13,9 +14,11 @@ interface ConfigurationPanelProps {
   placingDepot: boolean
   onTogglePlacingDepot: () => void
   forecastFailed: boolean
+  roads: RoadOption[]
+  roadSource: 'city' | 'osm' | 'none'
 }
 
-export function ConfigurationPanel({ config, dispatch, placingDepot, onTogglePlacingDepot, forecastFailed }: ConfigurationPanelProps) {
+export function ConfigurationPanel({ config, dispatch, placingDepot, onTogglePlacingDepot, forecastFailed, roads, roadSource }: ConfigurationPanelProps) {
   const available = config.plows.filter((p) => p.available).length
   return (
     <aside aria-label="Operation setup" className="flex w-[300px] shrink-0 flex-col border-r border-ice bg-white">
@@ -27,7 +30,7 @@ export function ConfigurationPanel({ config, dispatch, placingDepot, onTogglePla
         <DepotSetup depots={config.depots} placing={placingDepot} onTogglePlacing={onTogglePlacingDepot} dispatch={dispatch} />
         <PriorityWeights weights={config.weights} weatherInfluence={config.weatherInfluence} dispatch={dispatch} />
         <SimulatedWeatherControls value={config.simulatedWeather} forecastFailed={forecastFailed} dispatch={dispatch} />
-        <SpecialInstructions instructions={config.instructions} dispatch={dispatch} />
+        <SpecialInstructions instructions={config.instructions} roads={roads} roadSource={roadSource} dispatch={dispatch} />
       </div>
     </aside>
   )

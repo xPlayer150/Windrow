@@ -41,7 +41,7 @@ export function LayerPanel({ basemap, onBasemapChange, visible, onToggle, empty 
         <div className="border-t border-ice px-3 pb-3 pt-2">
           <fieldset>
             <legend className="mb-1.5 text-slate">Map style</legend>
-            <div className="grid grid-cols-3 gap-1 rounded-md bg-frost p-0.5">
+            <div className="grid grid-cols-2 gap-1 rounded-md bg-frost p-0.5">
               {BASEMAPS.map((b) => (
                 <label
                   key={b.id}

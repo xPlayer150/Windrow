@@ -69,7 +69,7 @@ function OperationsMapInner({ area, network, depots, busStops, placingDepot, onP
   return (
     <div className="relative h-full w-full">
       <MapContainer center={area.center} zoom={area.defaultZoom} preferCanvas className="h-full w-full" zoomControl>
-        <TileLayer key={basemap.id} url={basemap.url} attribution={basemap.attribution} />
+        <TileLayer key={basemap.id} url={basemap.url} attribution={basemap.attribution} maxNativeZoom={basemap.maxNativeZoom} maxZoom={19} />
         <FitToServiceArea area={area} />
         <PlacementHandler active={placingDepot} onPlace={onPlaceDepot} />
 

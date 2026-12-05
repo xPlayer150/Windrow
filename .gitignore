@@ -28,8 +28,8 @@ dist-ssr
 .env.*
 !.env.example
 
-# Open datasets fetched by `npm run fetch-data` (large, and under their publishers' terms).
+# Raw GTFS feed (stop_times.txt alone is ~88 MB). The app reads the committed
+# public/data/miway/transit-summary.json built from it by `npm run fetch-data`.
 public/data/miway/gtfs/
-public/data/miway/transit-summary.json
-public/data/miway/*.geojson
-public/data/geographic/*.json
+# Optional cached Overpass road responses.
+public/data/geographic/*.roads.json

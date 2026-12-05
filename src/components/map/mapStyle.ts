@@ -26,13 +26,37 @@ const CARTO_KEY: string | undefined = import.meta.env.VITE_CARTO_BASEMAPS_KEY?.t
 const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
 
-/**
- * CARTO Positron raster tiles. With a key, tiles come from the keyed
- * endpoint; without one, Windrow falls back to the public CDN.
- */
-export const BASEMAP = {
-  url: CARTO_KEY
-    ? `https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_KEY)}`
-    : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-  attribution: ATTRIBUTION,
+export type BasemapId = 'positron' | 'dark-matter' | 'voyager'
+
+export interface Basemap {
+  id: BasemapId
+  label: string
+  url: string
+  attribution: string
 }
+
+/** CARTO raster style paths. Keyed and public endpoints share the style names. */
+const STYLES: { id: BasemapId; label: string; style: string; publicPath: string }[] = [
+  { id: 'positron', label: 'Light', style: 'light_all', publicPath: 'light_all' },
+  { id: 'dark-matter', label: 'Dark', style: 'dark_all', publicPath: 'dark_all' },
+  { id: 'voyager', label: 'Streets', style: 'voyager', publicPath: 'rastertiles/voyager' },
+]
+
+function tileUrl(style: string, publicPath: string): string {
+  return CARTO_KEY
+    ? `https://basemaps.cartocdn.com/rastertiles/${style}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_KEY)}`
+    : `https://{s}.basemaps.cartocdn.com/${publicPath}/{z}/{x}/{y}{r}.png`
+}
+
+/**
+ * CARTO basemaps: Positron (default), Dark Matter and Voyager. With a key,
+ * tiles come from the keyed endpoint; without one, the public CDN.
+ */
+export const BASEMAPS: Basemap[] = STYLES.map(({ id, label, style, publicPath }) => ({
+  id,
+  label,
+  url: tileUrl(style, publicPath),
+  attribution: ATTRIBUTION,
+}))
+
+export const DEFAULT_BASEMAP: BasemapId = 'positron'

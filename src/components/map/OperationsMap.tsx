@@ -1,12 +1,13 @@
-import { memo, useMemo } from 'react'
-import { CircleMarker, GeoJSON, LayerGroup, LayersControl, MapContainer, Marker, Polygon, Popup, TileLayer, Tooltip } from 'react-leaflet'
+import { memo, useCallback, useMemo, useState } from 'react'
+import { CircleMarker, GeoJSON, MapContainer, Marker, Polygon, Popup, TileLayer, Tooltip } from 'react-leaflet'
 import type { FeatureCollection, LineString } from 'geojson'
 import type { Depot } from '../../types/fleet'
 import type { LngLat, RoadNetwork, ServiceArea } from '../../types/geo'
 import type { BusStop } from '../../types/transit'
 import { depotIcon, sampleDepotIcon } from './depotIcon'
 import { MapLegend } from './MapLegend'
-import { BASEMAP, MAP_COLORS } from './mapStyle'
+import { LayerPanel, type OverlayId } from './LayerPanel'
+import { BASEMAPS, DEFAULT_BASEMAP, MAP_COLORS, type BasemapId } from './mapStyle'
 import { FitToServiceArea, PlacementHandler } from './MapViewport'
 
 interface OperationsMapProps {
@@ -52,60 +53,63 @@ const RoadLayer = memo(function RoadLayer({ network }: { network: RoadNetwork })
   )
 })
 
+const ALL_VISIBLE: Record<OverlayId, boolean> = { serviceArea: true, roads: true, depots: true, busStops: true }
+
 function OperationsMapInner({ area, network, depots, busStops, placingDepot, onPlaceDepot }: OperationsMapProps) {
   const boundary = useMemo(() => area.boundary.map(([lng, lat]) => [lat, lng] as [number, number]), [area])
+  const [basemapId, setBasemapId] = useState<BasemapId>(DEFAULT_BASEMAP)
+  const [visible, setVisible] = useState(ALL_VISIBLE)
+  const toggle = useCallback((id: OverlayId) => setVisible((v) => ({ ...v, [id]: !v[id] })), [])
+  const basemap = BASEMAPS.find((b) => b.id === basemapId) ?? BASEMAPS[0]
+
+  const empty: Partial<Record<OverlayId, string>> = {}
+  if (!network) empty.roads = 'Not loaded'
+  if (busStops.length === 0) empty.busStops = 'No data'
 
   return (
     <div className="relative h-full w-full">
       <MapContainer center={area.center} zoom={area.defaultZoom} preferCanvas className="h-full w-full" zoomControl>
-        <TileLayer url={BASEMAP.url} attribution={BASEMAP.attribution} />
+        <TileLayer key={basemap.id} url={basemap.url} attribution={basemap.attribution} />
         <FitToServiceArea area={area} />
         <PlacementHandler active={placingDepot} onPlace={onPlaceDepot} />
 
-        <LayersControl position="topright">
-          <LayersControl.Overlay checked name="Service area">
-            <Polygon
-              positions={boundary}
-              pathOptions={{ color: MAP_COLORS.serviceArea, weight: 2, dashArray: '6 4', fillOpacity: 0.03 }}
-              interactive={false}
-            />
-          </LayersControl.Overlay>
+        {visible.serviceArea ? (
+          <Polygon
+            positions={boundary}
+            pathOptions={{ color: MAP_COLORS.serviceArea, weight: 2, dashArray: '6 4', fillOpacity: 0.03 }}
+            interactive={false}
+          />
+        ) : null}
 
-          <LayersControl.Overlay checked name="Road network">
-            <LayerGroup>{network ? <RoadLayer network={network} /> : null}</LayerGroup>
-          </LayersControl.Overlay>
+        {visible.roads && network ? <RoadLayer network={network} /> : null}
 
-          <LayersControl.Overlay checked name="Depots">
-            <LayerGroup>
-              {depots.map((d) => (
-                <Marker key={d.id} position={[d.position[1], d.position[0]]} icon={d.isSample ? sampleDepotIcon : depotIcon}>
-                  <Popup>
-                    <strong>{d.name}</strong>
-                    <br />
-                    {d.isSample ? 'Sample location. Place a real depot from the configuration panel.' : 'Coordinator-placed depot'}
-                  </Popup>
-                </Marker>
-              ))}
-            </LayerGroup>
-          </LayersControl.Overlay>
+        {visible.depots
+          ? depots.map((d) => (
+              <Marker key={d.id} position={[d.position[1], d.position[0]]} icon={d.isSample ? sampleDepotIcon : depotIcon}>
+                <Popup>
+                  <strong>{d.name}</strong>
+                  <br />
+                  {d.isSample ? 'Sample location. Place a real depot from the configuration panel.' : 'Coordinator-placed depot'}
+                </Popup>
+              </Marker>
+            ))
+          : null}
 
-          <LayersControl.Overlay checked name="Bus stops (MiWay)">
-            <LayerGroup>
-              {busStops.map((s) => (
-                <CircleMarker
-                  key={s.id}
-                  center={[s.position[1], s.position[0]]}
-                  radius={3}
-                  pathOptions={{ color: MAP_COLORS.busStop, weight: 1, fillOpacity: 0.8 }}
-                >
-                  <Tooltip>{s.name}</Tooltip>
-                </CircleMarker>
-              ))}
-            </LayerGroup>
-          </LayersControl.Overlay>
-        </LayersControl>
+        {visible.busStops
+          ? busStops.map((s) => (
+              <CircleMarker
+                key={s.id}
+                center={[s.position[1], s.position[0]]}
+                radius={3}
+                pathOptions={{ color: MAP_COLORS.busStop, weight: 1, fillOpacity: 0.8 }}
+              >
+                <Tooltip>{s.name}</Tooltip>
+              </CircleMarker>
+            ))
+          : null}
       </MapContainer>
 
+      <LayerPanel basemap={basemapId} onBasemapChange={setBasemapId} visible={visible} onToggle={toggle} empty={empty} />
       <MapLegend />
 
       {placingDepot ? (

@@ -4,16 +4,23 @@ export type LngLat = [lng: number, lat: number]
 /** Bounding box as [west, south, east, north] in WGS84. */
 export type BBox = [west: number, south: number, east: number, north: number]
 
+export type ServiceAreaCategory = 'downtown' | 'neighbourhood'
+
 export interface ServiceArea {
   id: string
   name: string
   municipality: string
+  /** Official Plan character-area type, used to group the area picker. */
+  category: ServiceAreaCategory
+
   /** Map centre as [lat, lng] for Leaflet. */
   center: [lat: number, lng: number]
   defaultZoom: number
   bbox: BBox
-  /** Boundary ring, closed, in [lng, lat] order. */
+  /** Largest boundary ring, closed, in [lng, lat] order. */
   boundary: LngLat[]
+  /** Every outer ring of the area (most areas have one), in [lng, lat] order. */
+  rings: LngLat[][]
 }
 
 /** OSM `highway=*` values Windrow treats as plowable roads. */

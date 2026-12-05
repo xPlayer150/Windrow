@@ -267,7 +267,7 @@ function OperationsMapInner({
   onViewChange,
   simulation,
 }: OperationsMapProps) {
-  const boundary = useMemo(() => area.boundary.map(([lng, lat]) => [lat, lng] as [number, number]), [area])
+  const boundary = useMemo(() => area.rings.map((ring) => [ring.map(([lng, lat]) => [lat, lng] as [number, number])]), [area])
   const [basemapId, setBasemapId] = useState<BasemapId>(DEFAULT_BASEMAP)
   const [visible, setVisible] = useState(DEFAULT_VISIBLE)
   const toggle = useCallback((id: OverlayId) => setVisible((v) => ({ ...v, [id]: !v[id] })), [])

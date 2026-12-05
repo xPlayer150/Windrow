@@ -3,7 +3,14 @@
 Snow-removal planning and fleet operations for municipal snow coordinators.
 Windrow scores roads with a Weighted Sum Model, assigns plows with a
 CARP-inspired heuristic, simulates the operation and replans when
-conditions change. The demo service area is in Mississauga, Ontario.
+conditions change. It covers every neighbourhood in Mississauga, Ontario.
+
+Service areas are the City of Mississauga's 25 Official Plan neighbourhoods
+and the Downtown Core, from the City's open data under the Open Government Licence –
+Mississauga. The boundaries are bundled in `src/data/mississaugaCharacterAreas.json`;
+refresh them with `npm run fetch-areas`. Roads and bus stops are clipped to the
+chosen area's boundary. These are planning areas, not official
+winter-maintenance zones.
 
 ## Status
 

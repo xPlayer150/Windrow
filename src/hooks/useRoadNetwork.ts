@@ -1,26 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildGraph } from '../algorithms/graph/buildGraph'
-import { cachedRoadsPath, fetchOsmRoads, loadCachedOsmRoads, PLOWABLE_CLASSES } from '../services/geographic/overpass'
-import type { OsmElement } from '../services/geographic/overpass'
+import { fetchOsmRoads, loadCachedOsmRoads, PLOWABLE_CLASSES } from '../services/geographic/overpass'
+import { fetchCityRoads, loadLocalRoads } from '../services/geographic/roadSources'
 import type { RoadNetwork, ServiceArea } from '../types/geo'
 
 export type RoadNetworkState =
-  | { status: 'loading' }
-  | { status: 'missing'; expectedPath: string }
-  | { status: 'fetching' }
-  | { status: 'ready'; network: RoadNetwork; origin: 'cache' | 'live' }
+  | { status: 'loading'; step: string }
+  | { status: 'ready'; network: RoadNetwork }
   | { status: 'error'; message: string }
 
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Unknown error')
 
-function toNetwork(areaId: string, elements: OsmElement[]): RoadNetwork {
-  return buildGraph(elements, { serviceAreaId: areaId, plowableClasses: PLOWABLE_CLASSES, source: 'openstreetmap' })
-}
-
 /**
- * Loads the road graph for a service area. Tries the cached Overpass file
- * first; the coordinator can fetch live OSM data when no cache exists.
- * State is keyed by area id, so switching areas reads as loading.
+ * Loads the road graph for a service area, from the first source that works:
+ *   1. public/data/geographic/roads.geojson
+ *   2. a cached Overpass file for the area
+ *   3. City of Mississauga Street Centrelines (live)
+ * The coordinator can switch to live OpenStreetMap roads instead.
  */
 export function useRoadNetwork(area: ServiceArea) {
   const [entry, setEntry] = useState<{ areaId: string; state: RoadNetworkState } | null>(null)
@@ -30,37 +26,55 @@ export function useRoadNetwork(area: ServiceArea) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const settle = (state: RoadNetworkState) => setEntry({ areaId, state })
-    loadCachedOsmRoads(areaId, controller.signal)
-      .then((data) =>
-        settle(
-          data
-            ? { status: 'ready', network: toNetwork(areaId, data.elements), origin: 'cache' }
-            : { status: 'missing', expectedPath: `public${cachedRoadsPath(areaId)}` },
-        ),
-      )
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) settle({ status: 'error', message: errorMessage(error) })
-      })
+    const { signal } = controller
+    const set = (state: RoadNetworkState) => !signal.aborted && setEntry({ areaId, state })
+    ;(async () => {
+      try {
+        set({ status: 'loading', step: 'Checking for a local roads file…' })
+        const local = await loadLocalRoads(areaId, signal).catch((e: unknown) => {
+          if (signal.aborted) throw e
+          console.warn('[Windrow] roads.geojson ignored:', errorMessage(e))
+          return null
+        })
+        if (local && local.segments.size > 0) return set({ status: 'ready', network: local })
+
+        const cached = await loadCachedOsmRoads(areaId, signal)
+        if (cached) {
+          return set({
+            status: 'ready',
+            network: buildGraph(cached.elements, { serviceAreaId: areaId, plowableClasses: PLOWABLE_CLASSES, source: 'openstreetmap' }),
+          })
+        }
+
+        set({ status: 'loading', step: 'Loading City of Mississauga street centrelines…' })
+        const city = await fetchCityRoads(bbox, areaId, signal)
+        if (city.segments.size === 0) throw new Error('The City service returned no streets for this area')
+        set({ status: 'ready', network: city })
+      } catch (error) {
+        set({ status: 'error', message: errorMessage(error) })
+      }
+    })()
     return () => {
       controller.abort()
       liveController.current?.abort()
     }
-  }, [areaId])
+  }, [areaId, bbox])
 
+  /** Replaces the current network with live OpenStreetMap roads. */
   const fetchLive = useCallback(async () => {
     liveController.current?.abort()
     const controller = new AbortController()
     liveController.current = controller
-    setEntry({ areaId, state: { status: 'fetching' } })
+    setEntry({ areaId, state: { status: 'loading', step: 'Downloading roads from OpenStreetMap…' } })
     try {
       const data = await fetchOsmRoads(bbox, controller.signal)
-      setEntry({ areaId, state: { status: 'ready', network: toNetwork(areaId, data.elements), origin: 'live' } })
+      const network = buildGraph(data.elements, { serviceAreaId: areaId, plowableClasses: PLOWABLE_CLASSES, source: 'openstreetmap' })
+      setEntry({ areaId, state: { status: 'ready', network } })
     } catch (error) {
       if (!controller.signal.aborted) setEntry({ areaId, state: { status: 'error', message: errorMessage(error) } })
     }
   }, [areaId, bbox])
 
-  const roads: RoadNetworkState = entry?.areaId === areaId ? entry.state : { status: 'loading' }
+  const roads: RoadNetworkState = entry?.areaId === areaId ? entry.state : { status: 'loading', step: 'Loading roads…' }
   return { roads, fetchLive }
 }

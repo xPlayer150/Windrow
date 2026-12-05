@@ -1,7 +1,30 @@
 import type { BBox, RoadClass } from '../../types/geo'
 
-/** Public Overpass endpoint. Override with VITE_OVERPASS_URL for a mirror or self-hosted instance. */
-const OVERPASS_URL: string = import.meta.env.VITE_OVERPASS_URL ?? 'https://overpass-api.de/api/interpreter'
+/**
+ * Public Overpass endpoints, tried in order: the main instance is often rate-limited (429) or busy (504).
+ * Set VITE_OVERPASS_URL to use only a mirror or self-hosted instance.
+ */
+export const OVERPASS_URLS: string[] = import.meta.env.VITE_OVERPASS_URL
+  ? [import.meta.env.VITE_OVERPASS_URL]
+  : ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
+
+/** POSTs an Overpass QL query, falling back to the next endpoint on a network error or non-OK response. */
+export async function queryOverpass<T>(query: string, signal?: AbortSignal): Promise<T> {
+  let lastError: unknown = null
+  for (const url of OVERPASS_URLS) {
+    try {
+      const response = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal })
+      if (!response.ok) throw new Error(`Overpass (${new URL(url).host}) returned HTTP ${response.status}`)
+      // Some mirrors answer errors or overload with an HTML page and a 200 status.
+      if (!(response.headers.get('content-type') ?? '').includes('json')) throw new Error(`Overpass (${new URL(url).host}) did not return JSON`)
+      return (await response.json()) as T
+    } catch (e) {
+      if (signal?.aborted) throw e
+      lastError = e
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Overpass is unreachable')
+}
 
 /** OSM highway classes Windrow plows. Footways, cycleways and tracks are excluded. */
 export const PLOWABLE_CLASSES: RoadClass[] = [
@@ -47,13 +70,7 @@ out body;`
 
 /** Fetches roads live from Overpass. Prefer a cached file in public/data/geographic for demos. */
 export async function fetchOsmRoads(bbox: BBox, signal?: AbortSignal): Promise<OsmResponse> {
-  const response = await fetch(OVERPASS_URL, {
-    method: 'POST',
-    body: new URLSearchParams({ data: buildRoadQuery(bbox) }),
-    signal,
-  })
-  if (!response.ok) throw new Error(`Overpass returned HTTP ${response.status}`)
-  return (await response.json()) as OsmResponse
+  return queryOverpass<OsmResponse>(buildRoadQuery(bbox), signal)
 }
 
 /** Path of a cached Overpass response for a service area. */

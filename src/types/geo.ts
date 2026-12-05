@@ -39,8 +39,11 @@ export interface RoadNode {
 
 /** Graph edge: a road segment between two nodes. */
 export interface RoadSegment {
+  /** Stable id: `city-<SEG_ID>`, `w<osmWayId>-<n>` or the GeoJSON feature id. */
   id: string
   osmWayId?: number
+  /** Road type as the source published it, e.g. City "MJRCOL" or OSM "secondary". */
+  sourceClass?: string
   name: string | null
   fromNodeId: string
   toNodeId: string
@@ -53,15 +56,20 @@ export interface RoadSegment {
   required: boolean
 }
 
+export type RoadDataSource = 'geojson' | 'city' | 'openstreetmap' | 'sample'
+
 export interface RoadNetwork {
-  source: 'openstreetmap' | 'sample'
+  source: RoadDataSource
   serviceAreaId: string
   nodes: Map<string, RoadNode>
   segments: Map<string, RoadSegment>
   loadedAt: string
+  /** Input features dropped because their geometry was missing or invalid. */
+  skippedFeatures: number
 }
 
-export type FacilityKind = 'hospital' | 'fire_station' | 'police' | 'ambulance_station' | 'school' | 'essential'
+/** 'essential' covers community services: social facilities and community centres. */
+export type FacilityKind = 'hospital' | 'fire_station' | 'police' | 'ambulance_station' | 'school' | 'pharmacy' | 'clinic' | 'essential'
 
 export interface Facility {
   id: string

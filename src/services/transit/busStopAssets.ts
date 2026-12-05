@@ -3,10 +3,12 @@ import type { BusStop } from '../../types/transit'
 
 /**
  * MiWay Asset Bus Stops, published by the City of Mississauga as an ArcGIS
- * feature service (MiWay_Asset_Information). Set VITE_MIWAY_BUS_STOPS_URL
- * to the layer URL, for example
- *   https://services6.arcgis.com/<org>/ArcGIS/rest/services/MiWay_Asset_Information/FeatureServer/<layer>
- * Without it, Windrow reads an exported copy from LOCAL_PATH.
+ * feature service:
+ *   https://services6.arcgis.com/hM5ymMLbxIyWTjn2/arcgis/rest/services/MiWay_Asset_Information/FeatureServer/0
+ * Fields: Stop, Description_Location, Routes, Accessible, Shelter, ShelterType, ServiceStatus.
+ * The layer has no ridership field. `npm run fetch-data` exports it to LOCAL_PATH;
+ * set VITE_MIWAY_BUS_STOPS_URL to the layer URL to query it live instead.
+ * Terms: City of Mississauga Terms of Use (see public/data/README.md).
  */
 const LAYER_URL: string | undefined = import.meta.env.VITE_MIWAY_BUS_STOPS_URL
 export const LOCAL_PATH = '/data/miway/bus-stop-assets.geojson'
@@ -23,16 +25,18 @@ function pick(props: AssetProps, ...keys: string[]): string | number | null {
 
 function toBusStop(feature: FeatureCollection<Point, AssetProps>['features'][number], index: number): BusStop {
   const p = feature.properties ?? {}
-  const id = pick(p, 'stop_id', 'stopid', 'STOP_NUM', 'OBJECTID') ?? index
+  const id = pick(p, 'stop_id', 'Stop', 'stopid', 'STOP_NUM', 'OBJECTID') ?? index
   const shelter = pick(p, 'shelter', 'has_shelter')
   const ridership = pick(p, 'ridership', 'boardings', 'avg_daily_boardings')
   return {
     id: String(id),
-    code: String(pick(p, 'stop_code', 'stopcode') ?? '') || null,
-    name: String(pick(p, 'stop_name', 'name', 'location') ?? `Stop ${id}`),
+    code: String(pick(p, 'stop_code', 'Stop', 'stopcode') ?? '') || null,
+    name: String(pick(p, 'stop_name', 'Description_Location', 'name', 'location') ?? `Stop ${id}`),
     position: feature.geometry.coordinates as [number, number],
     wheelchairBoarding: 0,
-    routeIds: [],
+    routeIds: String(pick(p, 'Routes') ?? '')
+      .split(/[,;\s]+/)
+      .filter(Boolean),
     ridership: ridership === null ? null : Number(ridership),
     hasShelter: shelter === null ? null : /^(y|yes|true|1)$/i.test(String(shelter)),
     source: 'asset',

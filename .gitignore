@@ -27,3 +27,8 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Open datasets fetched by `npm run fetch-data` (large, and under their publishers' terms).
+public/data/miway/gtfs/
+public/data/miway/*.geojson
+public/data/geographic/*.json

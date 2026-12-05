@@ -1,0 +1,58 @@
+import { useDeferredValue, useMemo } from 'react'
+import { scoreNetwork, type ScoringResult } from '../algorithms/priority/score'
+import { conditionsFromForecast, conditionsFromSimulation, weatherUrgency } from '../algorithms/priority/urgency'
+import type { Facility, RoadNetwork } from '../types/geo'
+import type { OperationConfig } from '../types/operation'
+import type { BusStop } from '../types/transit'
+import type { WeatherLoadState } from '../types/weather'
+
+export interface PriorityState {
+  result: ScoringResult | null
+  urgency: number
+  urgencySource: 'forecast' | 'simulated' | 'none'
+}
+
+/**
+ * Runs the priority engine whenever its inputs change. Weight changes are
+ * deferred so the sliders stay responsive while thousands of segments rescore.
+ */
+export function usePriorities(
+  network: RoadNetwork | null,
+  config: OperationConfig,
+  weather: WeatherLoadState,
+  facilities: Facility[] | null,
+  stops: BusStop[] | null,
+): PriorityState {
+  const weights = useDeferredValue(config.weights)
+  const lambda = useDeferredValue(config.weatherInfluence)
+
+  const conditions = config.simulatedWeather.enabled
+    ? conditionsFromSimulation(config.simulatedWeather)
+    : weather.status === 'ready'
+      ? conditionsFromForecast(weather.forecast)
+      : null
+  const urgency = weatherUrgency(conditions)
+  const urgencySource = conditions?.source ?? 'none'
+
+  const prioritizedKey = config.instructions
+    .filter((i) => i.kind === 'prioritize_segment')
+    .map((i) => i.target)
+    .join('|')
+
+  const result = useMemo(
+    () =>
+      network
+        ? scoreNetwork(network, {
+            weights,
+            lambda,
+            urgency,
+            facilities,
+            stops,
+            prioritizedNames: prioritizedKey ? prioritizedKey.split('|') : [],
+          })
+        : null,
+    [network, weights, lambda, urgency, facilities, stops, prioritizedKey],
+  )
+
+  return { result, urgency, urgencySource }
+}

@@ -30,3 +30,14 @@ export function PlacementHandler({ active, onPlace }: { active: boolean; onPlace
   }, [map, active])
   return null
 }
+
+/** Keeps Leaflet's size in sync when side panels collapse or expand. */
+export function InvalidateOnResize() {
+  const map = useMap()
+  useEffect(() => {
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }))
+    observer.observe(map.getContainer())
+    return () => observer.disconnect()
+  }, [map])
+  return null
+}

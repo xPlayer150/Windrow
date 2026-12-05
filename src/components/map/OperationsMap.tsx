@@ -1,25 +1,44 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { CircleMarker, GeoJSON, MapContainer, Marker, Polygon, Popup, TileLayer, Tooltip } from 'react-leaflet'
+import { CircleMarker, GeoJSON, MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, Tooltip } from 'react-leaflet'
 import type { FeatureCollection, LineString } from 'geojson'
 import type { Depot } from '../../types/fleet'
-import type { LngLat, RoadNetwork, ServiceArea } from '../../types/geo'
+import type { Facility, FacilityKind, LngLat, RoadNetwork, ServiceArea } from '../../types/geo'
+import type { PriorityExplanation } from '../../algorithms/priority/score'
+import type { PriorityCriterion, PriorityTier } from '../../types/priority'
+import { FACILITY_ICONS } from './facilityIcon'
 import type { BusStop } from '../../types/transit'
 import type { StreetLines } from '../../services/geographic/cityStreets'
 import { depotIcon, sampleDepotIcon } from './depotIcon'
 import { MapLegend } from './MapLegend'
+import { RouteLayer } from './RouteLayer'
+import type { ClearingPlan } from '../../types/plan'
 import { LayerPanel, type OverlayId } from './LayerPanel'
-import { BASEMAPS, DEFAULT_BASEMAP, MAP_COLORS, type BasemapId } from './mapStyle'
-import { FitToServiceArea, PlacementHandler } from './MapViewport'
+import { BASEMAPS, DEFAULT_BASEMAP, MAP_COLORS, PRIORITY_COLORS, type BasemapId } from './mapStyle'
+import { ALL_ROAD_GROUPS, DEFAULT_FACILITY_KINDS, type RoadGroup } from './highlight'
+import { FitToServiceArea, InvalidateOnResize, PlacementHandler } from './MapViewport'
 
 interface OperationsMapProps {
   area: ServiceArea
   network: RoadNetwork | null
+  priorities: Map<string, PriorityExplanation> | null
+  selectedSegmentId: string | null
+  onSelectSegment: (id: string | null) => void
   depots: Depot[]
   busStops: BusStop[]
+  facilities: Facility[]
+  /** Why the places layer is empty, when it is: loading, a load error, or nothing found. */
+  facilitiesNote: string | null
   /** Roads closed by special instructions, drawn on top of everything else. */
   closedRoads: StreetLines | null
+  tierCounts: Record<PriorityTier, number> | null
+  missing: PriorityCriterion[]
   placingDepot: boolean
   onPlaceDepot: (position: LngLat) => void
+  plan: ClearingPlan | null
+  plowColors: Map<string, string>
+  plowLabels: Map<string, string>
+  selectedPlowId: string | null
+  onSelectPlow: (id: string) => void
 }
 
 type SegmentProps = { id: string; name: string | null; roadClass: string; required: boolean }
@@ -29,32 +48,80 @@ function toFeatureCollection(network: RoadNetwork): FeatureCollection<LineString
   for (const s of network.segments.values()) {
     features.push({
       type: 'Feature',
-      properties: { id: s.id, name: s.name, roadClass: s.roadClass, required: s.required },
+      properties: { id: s.id, name: s.name, roadClass: s.sourceClass ?? s.roadClass, required: s.required },
       geometry: { type: 'LineString', coordinates: s.geometry },
     })
   }
   return { type: 'FeatureCollection', features }
 }
 
-/** Road network drawn on canvas. Memoized so map pans do not rebuild GeoJSON. */
-const RoadLayer = memo(function RoadLayer({ network }: { network: RoadNetwork }) {
+const versions = new WeakMap<object, number>()
+let nextVersion = 1
+/** A stable number per priorities object, so the layer restyles only when scores change. */
+function versionOf(o: object): number {
+  let v = versions.get(o)
+  if (!v) {
+    v = nextVersion++
+    versions.set(o, v)
+  }
+  return v
+}
+
+interface RoadLayerProps {
+  network: RoadNetwork
+  priorities: Map<string, PriorityExplanation> | null
+  /** Road groups to draw; the rest are left off the map (they are still scored). */
+  groups: Record<RoadGroup, boolean>
+  onSelect: (id: string) => void
+}
+
+/**
+ * Road network drawn on canvas, coloured by priority tier once scored.
+ * The GeoJSON is built once per network; restyling happens via the layer key.
+ */
+const RoadLayer = memo(function RoadLayer({ network, priorities, groups, onSelect }: RoadLayerProps) {
   const data = useMemo(() => toFeatureCollection(network), [network])
+  const groupKey = (Object.keys(groups) as RoadGroup[]).filter((g) => groups[g]).join('.')
+  const styleKey = `${network.loadedAt}-${priorities ? versionOf(priorities) : 0}-${groupKey}`
   return (
     <GeoJSON
-      key={network.loadedAt}
+      key={styleKey}
       data={data}
-      style={(f) => ({
-        color: MAP_COLORS.unscored,
-        weight: f?.properties.required ? 3 : 1.5,
-        opacity: f?.properties.required ? 0.85 : 0.45,
-      })}
+      filter={(f) => {
+        const p = f.properties as SegmentProps
+        if (!p.required) return groups.unscored
+        const tier = priorities?.get(p.id)?.tier
+        // Required roads without a score yet stay visible.
+        return tier ? groups[tier] : true
+      }}
+      style={(f) => {
+        const p = f?.properties
+        if (!p?.required) return { color: MAP_COLORS.unscored, weight: 1.5, opacity: 0.4 }
+        const tier = priorities?.get(p.id)?.tier
+        return { color: tier ? PRIORITY_COLORS[tier] : MAP_COLORS.unscored, weight: tier === 'critical' ? 4.5 : tier === 'high' ? 4 : 3, opacity: 0.9 }
+      }}
       onEachFeature={(f, layer) => {
         const p = f.properties as SegmentProps
-        layer.bindTooltip(`${p.name ?? 'Unnamed road'} · ${p.roadClass}${p.required ? '' : ' · not required'}`, { sticky: true })
+        const tier = priorities?.get(p.id)?.tier
+        layer.bindTooltip(`${p.name ?? 'Unnamed road'} · ${p.roadClass}${p.required ? (tier ? ` · ${tier}` : '') : ' · not plowed by the City'}`, { sticky: true })
+        layer.on('click', () => onSelect(p.id))
       }}
     />
   )
 })
+
+/** Navy casing behind the selected segment. */
+function SelectedSegment({ network, id }: { network: RoadNetwork; id: string }) {
+  const seg = network.segments.get(id)
+  if (!seg) return null
+  const positions = seg.geometry.map(([lng, lat]) => [lat, lng] as [number, number])
+  return (
+    <>
+      <Polyline positions={positions} interactive={false} pathOptions={{ color: '#ffffff', weight: 11, opacity: 0.95 }} />
+      <Polyline positions={positions} interactive={false} pathOptions={{ color: MAP_COLORS.selected, weight: 7, opacity: 1 }} />
+    </>
+  )
+}
 
 /** Closed roads: a light casing under a dashed dark-red line, so closures read on any basemap. */
 const ClosedRoadLayer = memo(function ClosedRoadLayer({ lines }: { lines: StreetLines }) {
@@ -72,18 +139,60 @@ const ClosedRoadLayer = memo(function ClosedRoadLayer({ lines }: { lines: Street
   )
 })
 
-const ALL_VISIBLE: Record<OverlayId, boolean> = { serviceArea: true, roads: true, closedRoads: true, depots: true, busStops: true }
+const ALL_VISIBLE: Record<OverlayId, boolean> = { serviceArea: true, roads: true, closedRoads: true, depots: true, vehicles: true, busStops: true, facilities: true }
 
-function OperationsMapInner({ area, network, depots, busStops, closedRoads, placingDepot, onPlaceDepot }: OperationsMapProps) {
+function OperationsMapInner({
+  area,
+  network,
+  priorities,
+  selectedSegmentId,
+  onSelectSegment,
+  depots,
+  busStops,
+  facilities,
+  facilitiesNote,
+  closedRoads,
+  tierCounts,
+  missing,
+  placingDepot,
+  onPlaceDepot,
+  plan,
+  plowColors,
+  plowLabels,
+  selectedPlowId,
+  onSelectPlow,
+}: OperationsMapProps) {
   const boundary = useMemo(() => area.boundary.map(([lng, lat]) => [lat, lng] as [number, number]), [area])
   const [basemapId, setBasemapId] = useState<BasemapId>(DEFAULT_BASEMAP)
   const [visible, setVisible] = useState(ALL_VISIBLE)
   const toggle = useCallback((id: OverlayId) => setVisible((v) => ({ ...v, [id]: !v[id] })), [])
+  const [roadGroups, setRoadGroups] = useState(ALL_ROAD_GROUPS)
+  const toggleRoadGroup = useCallback((id: RoadGroup) => setRoadGroups((g) => ({ ...g, [id]: !g[id] })), [])
+  const [facilityKinds, setFacilityKinds] = useState(DEFAULT_FACILITY_KINDS)
+  const toggleFacilityKind = useCallback((id: FacilityKind) => setFacilityKinds((k) => ({ ...k, [id]: !k[id] })), [])
+
+  const roadCounts = useMemo(() => {
+    const counts: Partial<Record<RoadGroup, number>> = { ...tierCounts }
+    if (network) {
+      let unscored = 0
+      for (const s of network.segments.values()) if (!s.required) unscored++
+      counts.unscored = unscored
+    }
+    return counts
+  }, [network, tierCounts])
+  const facilityCounts = useMemo(() => {
+    const counts: Partial<Record<FacilityKind, number>> = {}
+    for (const f of facilities) counts[f.kind] = (counts[f.kind] ?? 0) + 1
+    return counts
+  }, [facilities])
+  const shownFacilities = useMemo(() => facilities.filter((f) => facilityKinds[f.kind]), [facilities, facilityKinds])
   const basemap = BASEMAPS.find((b) => b.id === basemapId) ?? BASEMAPS[0]
 
   const empty: Partial<Record<OverlayId, string>> = {}
   if (!network) empty.roads = 'Not loaded'
   if (busStops.length === 0) empty.busStops = 'No data'
+  if (facilitiesNote) empty.facilities = facilitiesNote
+  if (!plan || plan.routes.length === 0) empty.vehicles = 'No plan yet'
   if (!closedRoads || closedRoads.features.length === 0) empty.closedRoads = 'None'
 
   return (
@@ -92,6 +201,7 @@ function OperationsMapInner({ area, network, depots, busStops, closedRoads, plac
         <TileLayer key={basemap.id} url={basemap.url} attribution={basemap.attribution} maxNativeZoom={basemap.maxNativeZoom} maxZoom={19} />
         <FitToServiceArea area={area} />
         <PlacementHandler active={placingDepot} onPlace={onPlaceDepot} />
+        <InvalidateOnResize />
 
         {visible.serviceArea ? (
           <Polygon
@@ -101,7 +211,20 @@ function OperationsMapInner({ area, network, depots, busStops, closedRoads, plac
           />
         ) : null}
 
-        {visible.roads && network ? <RoadLayer network={network} /> : null}
+        {visible.roads && network ? <RoadLayer network={network} priorities={priorities} groups={roadGroups} onSelect={onSelectSegment} /> : null}
+        {network && selectedSegmentId ? <SelectedSegment network={network} id={selectedSegmentId} /> : null}
+
+        {visible.facilities
+          ? shownFacilities.map((f) => (
+              <Marker key={f.id} position={[f.position[1], f.position[0]]} icon={FACILITY_ICONS[f.kind]}>
+                <Tooltip>{f.name}</Tooltip>
+              </Marker>
+            ))
+          : null}
+
+        {visible.vehicles && network && plan ? (
+          <RouteLayer network={network} plan={plan} colors={plowColors} labels={plowLabels} selectedPlowId={selectedPlowId} onSelectPlow={onSelectPlow} />
+        ) : null}
 
         {visible.closedRoads && closedRoads ? <ClosedRoadLayer lines={closedRoads} /> : null}
 
@@ -131,8 +254,20 @@ function OperationsMapInner({ area, network, depots, busStops, closedRoads, plac
           : null}
       </MapContainer>
 
-      <LayerPanel basemap={basemapId} onBasemapChange={setBasemapId} visible={visible} onToggle={toggle} empty={empty} />
-      <MapLegend />
+      <LayerPanel
+        basemap={basemapId}
+        onBasemapChange={setBasemapId}
+        visible={visible}
+        onToggle={toggle}
+        empty={empty}
+        roadGroups={roadGroups}
+        roadCounts={roadCounts}
+        onToggleRoadGroup={toggleRoadGroup}
+        facilityKinds={facilityKinds}
+        facilityCounts={facilityCounts}
+        onToggleFacilityKind={toggleFacilityKind}
+      />
+      <MapLegend tierCounts={tierCounts} missing={missing} roadGroups={visible.roads ? roadGroups : null} onToggleRoadGroup={toggleRoadGroup} showRouteKey={visible.vehicles && !!plan?.routes.length} />
 
       {placingDepot ? (
         <div className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-md bg-navy px-3 py-1.5 text-sm text-white shadow">

@@ -7,10 +7,13 @@ import { deriveAlerts } from './components/fleet/alerts'
 import { FleetPanel } from './components/fleet/FleetPanel'
 import { OperationsMap } from './components/map/OperationsMap'
 import { RoadDataStatus } from './components/map/RoadDataStatus'
+import { SegmentInspector } from './components/map/SegmentInspector'
 import { getServiceArea } from './data/serviceAreas'
 import { useOperationConfig } from './hooks/useOperationConfig'
 import { useCityStreets } from './hooks/useCityStreets'
 import { useClosedRoads } from './hooks/useClosedRoads'
+import { useFacilities } from './hooks/useFacilities'
+import { usePriorities } from './hooks/usePriorities'
 import { useRoadNetwork } from './hooks/useRoadNetwork'
 import { useTransitData } from './hooks/useTransitData'
 import { useWeather } from './hooks/useWeather'
@@ -28,6 +31,8 @@ export default function App() {
   const { roads, fetchLive } = useRoadNetwork(area)
   const transit = useTransitData()
   const cityStreets = useCityStreets(area)
+  const facilitiesState = useFacilities(area)
+  const [selected, setSelected] = useState<{ areaId: string; segmentId: string } | null>(null)
 
   // The optimization engine is the next build stage; until then no plan exists.
   const simulationStatus: SimulationStatus = 'no_plan'
@@ -44,6 +49,11 @@ export default function App() {
   const roadSource = cityStreets.status === 'ready' && cityStreets.streets.length > 0 ? 'city' : network ? 'osm' : 'none'
   const closedNames = useMemo(() => config.instructions.filter((i) => i.kind === 'close_road').map((i) => i.target), [config.instructions])
   const closedRoads = useClosedRoads(area, closedNames, network)
+  const facilities = facilitiesState.status === 'ready' ? facilitiesState.facilities : null
+  const priority = usePriorities(network, config, weather, facilities, transit.stops.length ? transit.stops : null)
+  // Selection resets when the area changes; derived instead of cleared in an effect.
+  const selectedSegmentId = selected?.areaId === area.id && network?.segments.has(selected.segmentId) ? selected.segmentId : null
+  const selectSegment = useCallback((segmentId: string | null) => setSelected(segmentId ? { areaId: config.serviceAreaId, segmentId } : null), [config.serviceAreaId])
   const alerts = deriveAlerts(config, weather, roads, transit)
 
   const handlePlaceDepot = useCallback(
@@ -87,6 +97,12 @@ export default function App() {
             <OperationsMap
               area={area}
               network={network}
+              priorities={priority.result?.priorities ?? null}
+              selectedSegmentId={selectedSegmentId}
+              onSelectSegment={selectSegment}
+              facilities={facilities ?? []}
+              tierCounts={priority.result?.tierCounts ?? null}
+              missing={priority.result?.missing ?? []}
               depots={config.depots}
               busStops={busStops}
               closedRoads={closedRoads}
@@ -94,6 +110,15 @@ export default function App() {
               onPlaceDepot={handlePlaceDepot}
             />
             <RoadDataStatus state={roads} onFetchLive={fetchLive} />
+            {network && selectedSegmentId ? (
+              <SegmentInspector
+                network={network}
+                segmentId={selectedSegmentId}
+                priority={priority.result?.priorities.get(selectedSegmentId) ?? null}
+                urgencySource={priority.urgencySource}
+                onClose={() => selectSegment(null)}
+              />
+            ) : null}
           </div>
           <AnalyticsPanel weather={weather} simulatedWeather={config.simulatedWeather.enabled} />
         </main>

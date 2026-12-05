@@ -2,14 +2,16 @@ import { Layers } from 'lucide-react'
 import { useState } from 'react'
 import { BASEMAPS, type BasemapId } from './mapStyle'
 
-export type OverlayId = 'serviceArea' | 'roads' | 'closedRoads' | 'depots' | 'busStops'
+export type OverlayId = 'serviceArea' | 'roads' | 'closedRoads' | 'depots' | 'vehicles' | 'busStops' | 'facilities'
 
 const OVERLAYS: { id: OverlayId; label: string }[] = [
   { id: 'serviceArea', label: 'Service area' },
   { id: 'roads', label: 'Road network' },
   { id: 'closedRoads', label: 'Closed roads' },
   { id: 'depots', label: 'Depots' },
-  { id: 'busStops', label: 'Bus stops (MiWay)' },
+  { id: 'vehicles', label: 'Snowplows' },
+  { id: 'busStops', label: 'Transit stops (MiWay)' },
+  { id: 'facilities', label: 'Hospitals, schools, services' },
 ]
 
 interface LayerPanelProps {
@@ -26,7 +28,7 @@ export function LayerPanel({ basemap, onBasemapChange, visible, onToggle, empty 
   const [open, setOpen] = useState(true)
 
   return (
-    <div className="absolute right-3 top-3 z-[500] w-52 rounded-md border border-ice bg-white/95 text-xs text-navy shadow-sm">
+    <div className="absolute right-3 top-3 z-[500] w-60 rounded-md border border-ice bg-white/95 text-xs text-navy shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

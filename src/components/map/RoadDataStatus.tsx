@@ -1,29 +1,52 @@
 import { Download, Loader2 } from 'lucide-react'
 import type { RoadNetworkState } from '../../hooks/useRoadNetwork'
+import type { RoadDataSource } from '../../types/geo'
 
-/** Floating status for the road graph, with the action to load OSM data when none is cached. */
+const SOURCE_LABEL: Record<RoadDataSource, string> = {
+  geojson: 'Local roads.geojson',
+  city: 'City of Mississauga centrelines',
+  openstreetmap: 'OpenStreetMap',
+  sample: 'Sample data',
+}
+
+/** Floating status for the road graph, with a switch to live OpenStreetMap roads. */
 export function RoadDataStatus({ state, onFetchLive }: { state: RoadNetworkState; onFetchLive: () => void }) {
   const box = 'pointer-events-auto absolute left-14 top-3 z-[500] max-w-xs rounded-md border border-ice bg-white/95 px-3 py-2.5 text-xs shadow-sm'
+  const button = 'mt-2 inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium'
 
-  if (state.status === 'ready') {
-    const { segments, nodes } = state.network
-    const required = [...segments.values()].filter((s) => s.required).length
+  if (state.status === 'loading') {
     return (
-      <div className={box}>
-        <p className="font-semibold text-navy">Road network · OpenStreetMap</p>
-        <p className="mt-0.5 tabular-nums text-slate">
-          {segments.size.toLocaleString()} segments, {nodes.size.toLocaleString()} intersections, {required.toLocaleString()} to clear
-          {state.origin === 'cache' ? ' (cached file)' : ' (live)'}
-        </p>
+      <div className={`${box} flex items-center gap-2 text-slate`}>
+        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        {state.step}
       </div>
     )
   }
 
-  if (state.status === 'loading' || state.status === 'fetching') {
+  if (state.status === 'ready') {
+    const { segments, nodes, source, skippedFeatures } = state.network
+    let required = 0
+    let km = 0
+    for (const s of segments.values()) {
+      if (s.required) {
+        required++
+        km += s.lengthMeters / 1000
+      }
+    }
     return (
-      <div className={`${box} flex items-center gap-2 text-slate`}>
-        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-        {state.status === 'loading' ? 'Checking for cached road data…' : 'Downloading roads from OpenStreetMap…'}
+      <div className={box}>
+        <p className="font-semibold text-navy">Road network · {SOURCE_LABEL[source]}</p>
+        <p className="mt-0.5 tabular-nums text-slate">
+          {segments.size.toLocaleString()} segments, {nodes.size.toLocaleString()} nodes. {required.toLocaleString()} to clear (
+          {km.toFixed(1)} km).
+        </p>
+        {skippedFeatures > 0 ? <p className="mt-0.5 text-amber-800">{skippedFeatures} features skipped: invalid geometry.</p> : null}
+        {source !== 'openstreetmap' ? (
+          <button type="button" onClick={onFetchLive} className={`${button} border border-ice text-navy hover:bg-frost`}>
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Use OpenStreetMap roads instead
+          </button>
+        ) : null}
       </div>
     )
   }
@@ -31,14 +54,8 @@ export function RoadDataStatus({ state, onFetchLive }: { state: RoadNetworkState
   return (
     <div className={box}>
       <p className="font-semibold text-navy">Road network not loaded</p>
-      <p className="mt-0.5 text-slate">
-        {state.status === 'error' ? `Download failed: ${state.message}` : `No cached file at ${state.expectedPath}.`}
-      </p>
-      <button
-        type="button"
-        onClick={onFetchLive}
-        className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md bg-navy px-2.5 font-medium text-white hover:bg-navy-deep"
-      >
+      <p className="mt-0.5 text-slate">{state.message}</p>
+      <button type="button" onClick={onFetchLive} className={`${button} bg-navy text-white hover:bg-navy-deep`}>
         <Download className="h-3.5 w-3.5" aria-hidden="true" />
         Load roads from OpenStreetMap
       </button>

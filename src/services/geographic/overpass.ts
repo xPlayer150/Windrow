@@ -1,7 +1,7 @@
 import type { BBox, RoadClass } from '../../types/geo'
 
 /** Public Overpass endpoint. Override with VITE_OVERPASS_URL for a mirror or self-hosted instance. */
-const OVERPASS_URL: string = import.meta.env.VITE_OVERPASS_URL ?? 'https://overpass-api.de/api/interpreter'
+export const OVERPASS_URL: string = import.meta.env.VITE_OVERPASS_URL ?? 'https://overpass-api.de/api/interpreter'
 
 /** OSM highway classes Windrow plows. Footways, cycleways and tracks are excluded. */
 export const PLOWABLE_CLASSES: RoadClass[] = [

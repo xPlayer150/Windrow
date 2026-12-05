@@ -30,8 +30,8 @@ export function deriveAlerts(config: OperationConfig, weather: WeatherLoadState,
   if (weather.status === 'error' && !config.simulatedWeather.enabled)
     alerts.push({ id: 'weather-failed', level: 'warning', message: 'Weather forecast unavailable. Use simulated storm conditions.' })
 
-  if (roads.status === 'missing' || roads.status === 'error')
-    alerts.push({ id: 'roads', level: 'warning', message: 'Road network not loaded. Load it from the map before planning.' })
+  if (roads.status === 'error')
+    alerts.push({ id: 'roads', level: 'warning', message: 'Road network not loaded. Load OpenStreetMap roads from the map before planning.' })
 
   if (config.depots.every((d) => d.isSample))
     alerts.push({ id: 'sample-depot', level: 'info', message: 'Using a sample depot location. Place real depots on the map.' })

@@ -75,6 +75,7 @@ export function buildGraph(elements: OsmElement[], options: BuildGraphOptions): 
         geometry,
         lengthMeters: length(lineString(geometry), { units: 'meters' }),
         roadClass: tags.highway as RoadClass,
+        sourceClass: tags.highway,
         oneway: tags.oneway === 'yes' || tags.oneway === '1' || tags.junction === 'roundabout',
         lanes: Number.isFinite(lanes) ? lanes : null,
         // Private service roads (parking aisles, driveways) are not municipal responsibility.
@@ -91,5 +92,6 @@ export function buildGraph(elements: OsmElement[], options: BuildGraphOptions): 
     nodes,
     segments,
     loadedAt: new Date().toISOString(),
+    skippedFeatures: 0,
   }
 }

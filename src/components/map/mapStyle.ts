@@ -18,6 +18,7 @@ export const MAP_COLORS = {
   serviceArea: '#1f6feb',
   depot: '#13233a',
   busStop: '#0e7490',
+  selected: '#13233a',
 } as const
 
 /** CARTO basemaps key from .env (VITE_CARTO_BASEMAPS_KEY). Optional. */

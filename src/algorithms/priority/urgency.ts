@@ -19,10 +19,11 @@ const FREEZING_CODES = new Set([56, 57, 66, 67])
 export function conditionsFromForecast(f: WeatherForecast): StormConditions {
   const next12 = f.hourly.slice(0, 12)
   return {
-    snowNext12hCm: next12.reduce((s, h) => s + h.snowfallCm, 0),
+    snowNext12hCm: next12.reduce((s, h) => s + (h.snowfallCm ?? 0), 0),
     snowDepthCm: (f.current.snowDepthM ?? 0) * 100,
-    freezingPrecipitation: next12.some((h) => FREEZING_CODES.has(h.weatherCode)),
-    windKmh: f.current.windSpeedKmh,
+    freezingPrecipitation: next12.some((h) => h.weatherCode !== null && FREEZING_CODES.has(h.weatherCode)),
+    // Missing wind counts as calm: urgency is never raised by data we don't have.
+    windKmh: f.current.windSpeedKmh ?? 0,
     source: 'forecast',
   }
 }

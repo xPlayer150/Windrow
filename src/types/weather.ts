@@ -1,16 +1,17 @@
 export interface WeatherSample {
   /** ISO local time in the service area's time zone. */
   time: string
-  temperatureC: number
+  /** Every value is null when Open-Meteo did not return it; nothing is filled in. */
+  temperatureC: number | null
   /** Snowfall over the preceding hour, cm. */
-  snowfallCm: number
+  snowfallCm: number | null
   /** Snow depth on the ground, m. */
   snowDepthM: number | null
   /** Total precipitation over the preceding hour, mm. */
-  precipitationMm: number
-  windSpeedKmh: number
+  precipitationMm: number | null
+  windSpeedKmh: number | null
   /** WMO weather interpretation code. */
-  weatherCode: number
+  weatherCode: number | null
 }
 
 export interface WeatherForecast {
@@ -21,6 +22,10 @@ export interface WeatherForecast {
   current: WeatherSample
   hourly: WeatherSample[]
   fetchedAt: string
+  /** Requested variables that came back empty for every hour (for example snow depth on some models). */
+  missing: string[]
+  /** True when this forecast came from the in-memory cache instead of a new request. */
+  fromCache: boolean
 }
 
 /**

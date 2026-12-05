@@ -87,8 +87,8 @@ export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup, 
           {tierCounts ? (
             <p className="mt-2 max-w-[17rem] border-t border-ice px-1 pt-1.5 text-slate">
               Click a tier to show or hide it. Click a road to see its score.
-              {noData.length ? ` No data yet for ${noData.map((c) => CRITERION_LABELS[c].toLowerCase()).join(', ')}.` : ''} Pedestrian access uses a neutral
-              default.
+              {noData.length ? ` No data yet for ${noData.map((c) => CRITERION_LABELS[c].toLowerCase()).join(', ')}.` : ''}
+              {missing.includes('pedestrian') ? ' Pedestrian access uses a neutral default.' : ' Pedestrian access is estimated from bus stops.'}
             </p>
           ) : null}
         </div>

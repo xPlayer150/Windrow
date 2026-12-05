@@ -2,12 +2,14 @@ import type { Facility, LngLat, RoadNetwork, RoadSegment } from '../../types/geo
 import { PRIORITY_CRITERIA, type CriterionScores, type PriorityCriterion, type PriorityTier, type PriorityWeights, type RoadPriority } from '../../types/priority'
 import type { BusStop } from '../../types/transit'
 import { normalizeStreetName } from '../../utils/streetNames'
-import { facilityScore, FACILITY_INFLUENCE, PEDESTRIAN_NEUTRAL, roadClassScore, TRANSIT_STOP_RADIUS_M, transitScore } from './criteria'
+import { combineTransit, facilityScore, FACILITY_INFLUENCE, pedestrianScore, roadClassScore, routeScore, stopScore, TRANSIT_STOP_RADIUS_M } from './criteria'
+import type { SegmentTransit } from '../transit/matchRoutes'
 import { localProjection, PointGrid, pointToPolylineMeters } from './geometry'
 import { normalizeWeights } from './weights'
 import { classifyPriority, clamp01, DEFAULT_TIER_THRESHOLDS, operationalPriority, weightedSum, type TierThresholds } from './wsm'
 
-export type DataStatus = 'data' | 'no-data' | 'neutral-default'
+/** data: measured from a loaded dataset. estimate: derived by a stated rule. neutral-default / no-data: nothing loaded. */
+export type DataStatus = 'data' | 'estimate' | 'no-data' | 'neutral-default'
 
 export interface CriterionExplanation {
   criterion: PriorityCriterion
@@ -31,6 +33,8 @@ export interface ScoringContext {
   urgency: number
   facilities: Facility[] | null
   stops: BusStop[] | null
+  /** Bus routes along each segment, from GTFS shapes. Null when no shapes are loaded. */
+  segmentTransit?: Map<string, SegmentTransit> | null
   /** Street names the coordinator asked to prioritize. */
   prioritizedNames?: string[]
   thresholds?: TierThresholds
@@ -70,16 +74,18 @@ export function scoreNetwork(network: RoadNetwork, ctx: ScoringContext): Scoring
   const stopGrid = new PointGrid<BusStop>(200)
   for (const s of ctx.stops ?? []) stopGrid.add(proj.toXY(s.position), s)
 
-  const ridership = (ctx.stops ?? []).map((s) => s.ridership).filter((r): r is number => r !== null && r > 0).sort((a, b) => a - b)
-  const medianRidership = ridership.length ? ridership[Math.floor(ridership.length / 2)] : null
+  const trips = (ctx.stops ?? []).map((s) => s.tripsPerDay).filter((r): r is number => r !== null && r > 0).sort((a, b) => a - b)
+  const medianTrips = trips.length ? trips[Math.floor(trips.length / 2)] : null
   const maxFacilityRadius = Math.max(...Object.values(FACILITY_INFLUENCE).map((f) => f.radiusM))
   const prioritized = new Set((ctx.prioritizedNames ?? []).map(normalizeStreetName))
 
   const hasFacilities = (ctx.facilities?.length ?? 0) > 0
   const hasStops = (ctx.stops?.length ?? 0) > 0
-  const missing: PriorityCriterion[] = ['pedestrian']
+  const hasRoutes = (ctx.segmentTransit?.size ?? 0) > 0
+  const missing: PriorityCriterion[] = []
   if (!hasFacilities) missing.push('emergency', 'facilities')
-  if (!hasStops) missing.push('transit')
+  if (!hasStops && !hasRoutes) missing.push('transit')
+  if (!hasStops) missing.push('pedestrian')
 
   const priorities = new Map<string, PriorityExplanation>()
   const tierCounts: Record<PriorityTier, number> = { critical: 0, high: 0, medium: 0, low: 0 }
@@ -114,10 +120,11 @@ export function scoreNetwork(network: RoadNetwork, ctx: ScoringContext): Scoring
       if (pointToPolylineMeters(xy, line) <= TRANSIT_STOP_RADIUS_M) stops.push(item)
     }
 
+    const onRoute = ctx.segmentTransit?.get(seg.id) ?? null
     const scores: CriterionScores = {
       emergency: emergency.score,
-      transit: transitScore(stops, medianRidership),
-      pedestrian: PEDESTRIAN_NEUTRAL,
+      transit: combineTransit(stopScore(stops, medianTrips), routeScore(onRoute)),
+      pedestrian: pedestrianScore(stops),
       roadClass: roadClassScore(seg.roadClass, seg.lanes),
       facilities: facilities.score,
     }
@@ -142,7 +149,7 @@ export function scoreNetwork(network: RoadNetwork, ctx: ScoringContext): Scoring
         score: scores[c],
         weight: weights[c],
         contribution: weights[c] * scores[c],
-        ...explain(c, seg, { emergency, facilities, stops, hasFacilities, hasStops }),
+        ...explain(c, seg, { emergency, facilities, stops, onRoute, hasFacilities, hasStops, hasRoutes }),
       })),
     })
   }
@@ -157,8 +164,10 @@ function explain(
     emergency: ReturnType<typeof facilityScore>
     facilities: ReturnType<typeof facilityScore>
     stops: BusStop[]
+    onRoute: SegmentTransit | null
     hasFacilities: boolean
     hasStops: boolean
+    hasRoutes: boolean
   },
 ): { status: DataStatus; detail: string } {
   switch (c) {
@@ -170,11 +179,31 @@ function explain(
         ? { status: 'data', detail: `${KIND_LABEL[best.facility.kind]} ${fmtM(best.distanceM)} away: ${best.facility.name}` }
         : { status: 'data', detail: 'None within range.' }
     }
-    case 'transit':
-      if (!d.hasStops) return { status: 'no-data', detail: 'MiWay stop data not loaded; scored 0.' }
-      return { status: 'data', detail: d.stops.length ? `${d.stops.length} bus stop${d.stops.length > 1 ? 's' : ''} within ${TRANSIT_STOP_RADIUS_M} m.` : 'No bus stops on this segment.' }
-    case 'pedestrian':
-      return { status: 'neutral-default', detail: 'No sidewalk data yet; neutral 0.5 for every road.' }
+    case 'transit': {
+      if (!d.hasStops && !d.hasRoutes) return { status: 'no-data', detail: 'MiWay data not loaded; scored 0.' }
+      const parts: string[] = []
+      if (d.hasStops) {
+        const n = d.stops.length
+        const trips = d.stops.reduce((t, s) => t + (s.tripsPerDay ?? 0), 0)
+        parts.push(n ? `${n} bus stop${n > 1 ? 's' : ''} within ${TRANSIT_STOP_RADIUS_M} m${trips ? ` (${trips} departures/day)` : ''}` : 'no bus stops')
+      }
+      if (d.hasRoutes) {
+        const r = d.onRoute
+        parts.push(r ? `on route${r.routeIds.length > 1 ? 's' : ''} ${r.routeIds.join(', ')}${r.tripsPerDay !== null ? `, ${r.tripsPerDay} bus trips/day` : ''} (matched from GTFS shapes)` : 'no bus route along it')
+      }
+      const text = parts.join('; ')
+      return { status: 'data', detail: text.charAt(0).toUpperCase() + text.slice(1) + '.' }
+    }
+    case 'pedestrian': {
+      if (!d.hasStops) return { status: 'neutral-default', detail: 'No sidewalk or stop data; neutral 0.5 for every road.' }
+      if (d.stops.length === 0) return { status: 'estimate', detail: 'No bus stop here and no sidewalk data; neutral 0.5.' }
+      const acc = d.stops.filter((s) => s.accessible === true).length
+      const shelter = d.stops.some((s) => s.hasShelter === true)
+      return {
+        status: 'estimate',
+        detail: `Estimated from bus stops: ${acc ? `${acc} accessible` : 'none marked accessible'}${shelter ? ', sheltered stop' : ''}. No sidewalk data.`,
+      }
+    }
     case 'roadClass':
       return { status: 'data', detail: `${seg.sourceClass ?? seg.roadClass}${seg.lanes ? `, ${seg.lanes} lanes` : ''}` }
   }

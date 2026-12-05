@@ -15,6 +15,7 @@ import { useClosedRoads } from './hooks/useClosedRoads'
 import { useFacilities } from './hooks/useFacilities'
 import { usePlan } from './hooks/usePlan'
 import { usePriorities } from './hooks/usePriorities'
+import { useSimulation } from './hooks/useSimulation'
 import { plowColor } from './components/fleet/plowColors'
 import { useRoadNetwork } from './hooks/useRoadNetwork'
 import { useTransitData } from './hooks/useTransitData'
@@ -23,6 +24,8 @@ import type { LngLat } from './types/geo'
 import type { SimulationStatus } from './types/simulation'
 import { roadTypeLabel, toDisplayName } from './services/geographic/cityStreets'
 import { inBBox } from './utils/geo'
+import { dataSourceRows } from './components/dashboard/dataSourceRows'
+import { matchRoutesToSegments } from './algorithms/transit/matchRoutes'
 
 export default function App() {
   const [config, dispatch] = useOperationConfig()
@@ -52,17 +55,33 @@ export default function App() {
   const closedNames = useMemo(() => config.instructions.filter((i) => i.kind === 'close_road').map((i) => i.target), [config.instructions])
   const closedRoads = useClosedRoads(area, closedNames, network)
   const facilities = facilitiesState.status === 'ready' ? facilitiesState.facilities : null
-  const priority = usePriorities(network, config, weather, facilities, transit.stops.length ? transit.stops : null)
+  // Bus routes along each road, from GTFS shapes (empty when only stops.txt is loaded).
+  const segmentTransit = useMemo(() => (network && transit.routes.length ? matchRoutesToSegments(network, transit.routes) : null), [network, transit.routes])
+  const priority = usePriorities(network, config, weather, facilities, transit.stops.length ? transit.stops : null, segmentTransit)
   // Selection resets when the area changes; derived instead of cleared in an effect.
   const selectedSegmentId = selected?.areaId === area.id && network?.segments.has(selected.segmentId) ? selected.segmentId : null
   const selectSegment = useCallback((segmentId: string | null) => setSelected(segmentId ? { areaId: config.serviceAreaId, segmentId } : null), [config.serviceAreaId])
-  const plan = usePlan(network, priority.result, config, closedNames)
-  const simulationStatus: SimulationStatus = plan && plan.routes.length > 0 ? 'ready' : 'no_plan'
+  const livePlan = usePlan(network, priority.result, config, closedNames)
+  const sim = useSimulation(network, livePlan)
+  // While a run is active the plan is frozen at Start; otherwise it follows the live inputs.
+  const plan = sim.plan
+  const simulationStatus: SimulationStatus =
+    sim.playback.status !== 'idle' ? sim.playback.status : livePlan && livePlan.routes.length > 0 ? 'ready' : 'no_plan'
   const plowColors = useMemo(() => new Map(config.plows.map((p, i) => [p.id, plowColor(i)])), [config.plows])
   const plowLabels = useMemo(() => new Map(config.plows.map((p) => [p.id, p.label])), [config.plows])
   const [selectedPlow, setSelectedPlow] = useState<string | null>(null)
   const selectedPlowId = selectedPlow && plan?.routes.some((r) => r.plowId === selectedPlow) ? selectedPlow : null
   const selectPlow = useCallback((id: string) => setSelectedPlow((cur) => (cur === id ? null : id)), [])
+  const dataSources = dataSourceRows({
+    weather,
+    simulatedWeather: config.simulatedWeather.enabled,
+    roads,
+    facilities:
+      facilitiesState.status === 'ready' ? { status: 'ready', count: facilitiesState.facilities.length, origin: facilitiesState.origin } : facilitiesState,
+    transit,
+    matchedSegments: segmentTransit?.size ?? 0,
+    simulationActive: sim.playback.status !== 'idle',
+  })
   const alerts = deriveAlerts(config, weather, roads, transit, plan)
 
   const handlePlaceDepot = useCallback(
@@ -90,6 +109,14 @@ export default function App() {
         weather={weather}
         simulatedWeather={config.simulatedWeather}
         onRetryWeather={retryWeather}
+        clockMin={sim.playback.clockMin}
+        speed={sim.playback.speed}
+        onStart={sim.start}
+        onPause={sim.pause}
+        onResume={sim.resume}
+        onReset={sim.reset}
+        onSpeedChange={sim.setSpeed}
+        dataSources={dataSources}
       />
       <div className="flex min-h-0 flex-1">
         <ConfigurationPanel
@@ -133,6 +160,7 @@ export default function App() {
               plowLabels={plowLabels}
               selectedPlowId={selectedPlowId}
               onSelectPlow={selectPlow}
+              simulation={sim.snapshot}
             />
             <RoadDataStatus state={roads} onFetchLive={fetchLive} />
             {network && selectedSegmentId ? (
@@ -150,6 +178,7 @@ export default function App() {
             weather={weather}
             simulatedWeather={config.simulatedWeather.enabled}
             plan={plan}
+            simulation={sim.snapshot}
             collapsed={collapsed.analytics}
             onToggleCollapsed={() => togglePanel('analytics')}
           />
@@ -165,6 +194,7 @@ export default function App() {
           selectedPlowId={selectedPlowId}
           onSelectPlow={selectPlow}
           onSelectSegment={selectSegment}
+          simulation={sim.snapshot}
           collapsed={collapsed.fleet}
           onToggleCollapsed={() => togglePanel('fleet')}
         />

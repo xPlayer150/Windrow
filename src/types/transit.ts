@@ -1,34 +1,45 @@
 import type { LngLat } from './geo'
 
-/** A stop from MiWay GTFS `stops.txt`, optionally enriched by the Asset Bus Stops layer. */
+/**
+ * A MiWay stop. Position, routes and trip counts come from GTFS; accessibility,
+ * shelter and service status from the City's Asset Bus Stops layer when the stop is in it.
+ * Unknown values are null, never guessed.
+ */
 export interface BusStop {
+  /** GTFS stop_id, or the asset layer's stop number for stops missing from GTFS. */
   id: string
+  /** Public stop number (GTFS stop_code = asset "Stop"). */
   code: string | null
   name: string
   position: LngLat
-  /** GTFS `wheelchair_boarding`: 0 unknown, 1 accessible, 2 not accessible. */
-  wheelchairBoarding: 0 | 1 | 2
   routeIds: string[]
-  /** Average daily boardings from the asset dataset, when published. */
-  ridership: number | null
+  /** Departures on the transit summary's service date. Null when only stops.txt was loaded. */
+  tripsPerDay: number | null
+  /** Asset "Accessible" when present, else GTFS wheelchair_boarding (1 yes, 2 no). */
+  accessible: boolean | null
+  accessibleSource: 'asset' | 'gtfs' | null
   hasShelter: boolean | null
+  /** Asset "ShelterType", e.g. Standard, Enhanced-12M. */
+  shelterType: string | null
+  /** Asset "ServiceStatus". Null when the stop isn't in the asset layer or the field is blank. */
+  inService: boolean | null
   source: 'gtfs' | 'asset' | 'merged'
 }
 
-/** A route from GTFS `routes.txt` with shapes from `shapes.txt`. */
+/** A MiWay route with its main shapes. */
 export interface TransitRoute {
   id: string
   shortName: string
   longName: string
   color: string | null
   shapes: LngLat[][]
-  /** Scheduled trips per weekday, from `trips.txt` and `calendar.txt`. */
-  weekdayTrips: number | null
+  /** Trips on the summary's service date. Null when only routes.txt was loaded. */
+  tripsPerDay: number | null
 }
 
 export type DatasetStatus =
   | { status: 'not_loaded' }
   | { status: 'loading' }
   | { status: 'missing'; expectedPath: string }
-  | { status: 'ready'; count: number; loadedAt: string }
+  | { status: 'ready'; count: number; loadedAt: string; detail?: string }
   | { status: 'error'; message: string }

@@ -9,7 +9,7 @@ export interface RouteLines {
 }
 
 /** Segment geometry oriented in the direction the step drives it. */
-function stepGeometry(network: RoadNetwork, step: RouteStep): LngLat[] {
+export function stepGeometry(network: RoadNetwork, step: RouteStep): LngLat[] {
   const seg = network.segments.get(step.segmentId)
   if (!seg) return []
   return seg.fromNodeId === step.fromNode ? seg.geometry : [...seg.geometry].reverse()

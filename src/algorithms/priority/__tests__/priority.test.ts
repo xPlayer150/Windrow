@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import { graphFromLines } from '../../graph/fromLines'
-import { distanceDecay, facilityScore, roadClassScore, transitScore, TRANSIT_SATURATION } from '../criteria'
+import { BUS_TRIPS_SATURATION, combineTransit, distanceDecay, facilityScore, pedestrianScore, PEDESTRIAN_NEUTRAL, roadClassScore, routeScore, stopScore, TRANSIT_SATURATION } from '../criteria'
 import { scoreNetwork } from '../score'
 import { weatherUrgency, URGENCY_WEIGHTS } from '../urgency'
 import { DEFAULT_WEIGHTS, normalizeWeights, setWeight, toDisplayPercents } from '../weights'
 import { classifyPriority, operationalPriority, weightedSum } from '../wsm'
 import type { CriterionScores, PriorityWeights } from '../../../types/priority'
 import type { BusStop } from '../../../types/transit'
+
+const stop = (id: string, extra: Partial<BusStop> = {}): BusStop => ({
+  id,
+  code: null,
+  name: id,
+  position: [0, 0],
+  routeIds: ['1'],
+  tripsPerDay: null,
+  accessible: null,
+  accessibleSource: null,
+  hasShelter: null,
+  shelterType: null,
+  inService: null,
+  source: 'gtfs',
+  ...extra,
+})
 
 const sum = (w: PriorityWeights) => Object.values(w).reduce((a, b) => a + b, 0)
 const ones: CriterionScores = { emergency: 1, transit: 1, pedestrian: 1, roadClass: 1, facilities: 1 }
@@ -98,11 +114,28 @@ describe('criteria', () => {
     expect(roadClassScore('primary', 6)).toBe(1)
   })
 
-  it('transit score saturates', () => {
-    const stop = (id: string): BusStop => ({ id, code: null, name: id, position: [0, 0], wheelchairBoarding: 0, routeIds: ['1'], ridership: null, hasShelter: null, source: 'gtfs' })
-    expect(transitScore([], null)).toBe(0)
-    expect(transitScore([stop('a')], null)).toBeCloseTo(1 / TRANSIT_SATURATION)
-    expect(transitScore(['a', 'b', 'c', 'd'].map(stop), null)).toBe(1)
+  it('transit stop score saturates and scales by departures', () => {
+    expect(stopScore([], null)).toBe(0)
+    expect(stopScore([stop('a')], null)).toBeCloseTo(1 / TRANSIT_SATURATION)
+    expect(stopScore(['a', 'b', 'c', 'd'].map((x) => stop(x)), null)).toBe(1)
+    // Twice the median departures doubles a stop's points; capped at ×2.
+    expect(stopScore([stop('a', { tripsPerDay: 200 })], 100)).toBeCloseTo(2 / TRANSIT_SATURATION)
+    expect(stopScore([stop('a', { tripsPerDay: 10_000 })], 100)).toBeCloseTo(2 / TRANSIT_SATURATION)
+  })
+
+  it('route score uses trips per day, or route count when trips are unknown', () => {
+    expect(routeScore(null)).toBe(0)
+    expect(routeScore({ routeIds: ['1'], tripsPerDay: BUS_TRIPS_SATURATION / 2 })).toBeCloseTo(0.5)
+    expect(routeScore({ routeIds: ['1', '2'], tripsPerDay: null })).toBeCloseTo(0.5)
+    expect(combineTransit(0.5, 0.5)).toBeCloseTo(0.75)
+    expect(combineTransit(0, 0.4)).toBeCloseTo(0.4)
+  })
+
+  it('pedestrian estimate rises with accessible and sheltered stops', () => {
+    expect(pedestrianScore([])).toBe(PEDESTRIAN_NEUTRAL)
+    expect(pedestrianScore([stop('a')])).toBeCloseTo(0.6)
+    expect(pedestrianScore([stop('a', { accessible: true })])).toBeCloseTo(0.85)
+    expect(pedestrianScore([stop('a', { accessible: true, hasShelter: true })])).toBeCloseTo(1)
   })
 })
 
@@ -166,5 +199,27 @@ describe('scoreNetwork', () => {
     const r = scoreNetwork(network, { weights: DEFAULT_WEIGHTS, lambda: 0.5, urgency: 0, facilities: null, stops: null, prioritizedNames: ['QUIET CRESCENT'] })
     expect(r.priorities.get('loc')!.tier).toBe('critical')
     expect(r.priorities.get('loc')!.override).not.toBeNull()
+  })
+
+  it('bus routes along a road and accessible stops raise transit and pedestrian scores', () => {
+    const accessibleStop = stop('s1', { position: [-79.635, 43.59], accessible: true, hasShelter: true, tripsPerDay: 80 })
+    const r = scoreNetwork(network, {
+      weights: DEFAULT_WEIGHTS,
+      lambda: 0.5,
+      urgency: 0,
+      facilities: null,
+      stops: [accessibleStop],
+      segmentTransit: new Map([['art', { routeIds: ['1', '2'], tripsPerDay: 150 }]]),
+    })
+    const art = r.priorities.get('art')!
+    const loc = r.priorities.get('loc')!
+    expect(art.scores.transit).toBeGreaterThan(0.5)
+    expect(loc.scores.transit).toBe(0)
+    expect(art.scores.pedestrian).toBeCloseTo(1)
+    expect(loc.scores.pedestrian).toBe(0.5)
+    const ped = art.criteria.find((c) => c.criterion === 'pedestrian')!
+    expect(ped.status).toBe('estimate')
+    expect(art.criteria.find((c) => c.criterion === 'transit')!.detail).toMatch(/routes 1, 2, 150 bus trips\/day/)
+    expect(r.missing).not.toContain('pedestrian')
   })
 })

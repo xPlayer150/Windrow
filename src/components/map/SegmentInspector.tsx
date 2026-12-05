@@ -9,6 +9,7 @@ const fmt = (x: number, d = 2) => x.toFixed(d)
 
 const STATUS_NOTE = {
   data: null,
+  estimate: 'Estimate',
   'no-data': 'No data',
   'neutral-default': 'Neutral default',
 } as const

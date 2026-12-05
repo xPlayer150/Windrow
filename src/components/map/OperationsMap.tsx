@@ -11,6 +11,8 @@ import type { StreetLines } from '../../services/geographic/cityStreets'
 import { depotIcon, sampleDepotIcon } from './depotIcon'
 import { MapLegend } from './MapLegend'
 import { RouteLayer } from './RouteLayer'
+import { SimulationLayer } from './SimulationLayer'
+import type { SimulationSnapshot } from '../../algorithms/simulation/engine'
 import type { ClearingPlan } from '../../types/plan'
 import { LayerPanel, type OverlayId } from './LayerPanel'
 import { BASEMAPS, DEFAULT_BASEMAP, MAP_COLORS, PRIORITY_COLORS, type BasemapId } from './mapStyle'
@@ -39,6 +41,8 @@ interface OperationsMapProps {
   plowLabels: Map<string, string>
   selectedPlowId: string | null
   onSelectPlow: (id: string) => void
+  /** Simulated fleet state while a run is active. */
+  simulation: SimulationSnapshot | null
 }
 
 type SegmentProps = { id: string; name: string | null; roadClass: string; required: boolean }
@@ -161,6 +165,7 @@ function OperationsMapInner({
   plowLabels,
   selectedPlowId,
   onSelectPlow,
+  simulation,
 }: OperationsMapProps) {
   const boundary = useMemo(() => area.boundary.map(([lng, lat]) => [lat, lng] as [number, number]), [area])
   const [basemapId, setBasemapId] = useState<BasemapId>(DEFAULT_BASEMAP)
@@ -226,6 +231,18 @@ function OperationsMapInner({
           <RouteLayer network={network} plan={plan} colors={plowColors} labels={plowLabels} selectedPlowId={selectedPlowId} onSelectPlow={onSelectPlow} />
         ) : null}
 
+        {network && simulation ? (
+          <SimulationLayer
+            network={network}
+            snapshot={simulation}
+            colors={plowColors}
+            labels={plowLabels}
+            selectedPlowId={selectedPlowId}
+            onSelectPlow={onSelectPlow}
+            showVehicles={visible.vehicles}
+          />
+        ) : null}
+
         {visible.closedRoads && closedRoads ? <ClosedRoadLayer lines={closedRoads} /> : null}
 
         {visible.depots
@@ -246,9 +263,20 @@ function OperationsMapInner({
                 key={s.id}
                 center={[s.position[1], s.position[0]]}
                 radius={3}
-                pathOptions={{ color: MAP_COLORS.busStop, weight: 1, fillOpacity: 0.8 }}
+                pathOptions={{ color: MAP_COLORS.busStop, weight: 1, fillOpacity: s.accessible === false ? 0.25 : 0.8 }}
               >
-                <Tooltip>{s.name}</Tooltip>
+                <Tooltip>
+                  <strong>{s.name}</strong>
+                  {s.code ? ` · stop ${s.code}` : ''}
+                  <br />
+                  {s.routeIds.length ? `Routes ${s.routeIds.join(', ')}` : 'Routes unknown'}
+                  {s.tripsPerDay !== null ? ` · ${s.tripsPerDay} departures/day` : ''}
+                  <br />
+                  {s.accessible === null ? 'Accessibility unknown' : s.accessible ? 'Accessible' : 'Not accessible'}
+                  {s.hasShelter === null ? '' : s.hasShelter ? ` · shelter${s.shelterType ? ` (${s.shelterType})` : ''}` : ' · no shelter'}
+                  <br />
+                  <span style={{ color: '#8a97a8' }}>MiWay {s.source === 'merged' ? 'GTFS + asset layer' : s.source === 'asset' ? 'asset layer' : 'GTFS'}</span>
+                </Tooltip>
               </CircleMarker>
             ))
           : null}

@@ -9,11 +9,13 @@ import { OperationsMap } from './components/map/OperationsMap'
 import { RoadDataStatus } from './components/map/RoadDataStatus'
 import { getServiceArea } from './data/serviceAreas'
 import { useOperationConfig } from './hooks/useOperationConfig'
+import { useCityStreets } from './hooks/useCityStreets'
 import { useRoadNetwork } from './hooks/useRoadNetwork'
 import { useTransitData } from './hooks/useTransitData'
 import { useWeather } from './hooks/useWeather'
 import type { LngLat } from './types/geo'
 import type { SimulationStatus } from './types/simulation'
+import { toDisplayName } from './services/geographic/cityStreets'
 import { inBBox } from './utils/geo'
 
 export default function App() {
@@ -24,16 +26,21 @@ export default function App() {
   const { weather, retry: retryWeather } = useWeather(area.center[0], area.center[1])
   const { roads, fetchLive } = useRoadNetwork(area)
   const transit = useTransitData()
+  const cityStreets = useCityStreets(area)
 
   // The optimization engine is the next build stage; until then no plan exists.
   const simulationStatus: SimulationStatus = 'no_plan'
 
   const busStops = useMemo(() => transit.stops.filter((s) => inBBox(s.position, area.bbox)), [transit.stops, area.bbox])
   const network = roads.status === 'ready' ? roads.network : null
-  const roadOptions = useMemo(
-    () => (network ? listNamedRoads(network).map((r) => ({ name: r.name, roadClass: r.roadClass, segmentCount: r.segmentIds.length })) : []),
-    [network],
-  )
+  // Official City street names when available; otherwise names from the loaded OSM roads.
+  const roadOptions = useMemo(() => {
+    if (cityStreets.status === 'ready' && cityStreets.streets.length > 0) {
+      return cityStreets.streets.map((s) => ({ name: toDisplayName(s.name), roadClass: s.roadType ?? 'City street' }))
+    }
+    return network ? listNamedRoads(network).map((r) => ({ name: r.name, roadClass: r.roadClass })) : []
+  }, [cityStreets, network])
+  const roadSource = cityStreets.status === 'ready' && cityStreets.streets.length > 0 ? 'city' : network ? 'osm' : 'none'
   const alerts = deriveAlerts(config, weather, roads, transit)
 
   const handlePlaceDepot = useCallback(
@@ -70,6 +77,7 @@ export default function App() {
           onTogglePlacingDepot={() => setPlacingDepot((p) => !p)}
           forecastFailed={weather.status === 'error'}
           roads={roadOptions}
+          roadSource={roadSource}
         />
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1">

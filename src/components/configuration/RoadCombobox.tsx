@@ -4,7 +4,6 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 export interface RoadOption {
   name: string
   roadClass: string
-  segmentCount: number
 }
 
 interface RoadComboboxProps {

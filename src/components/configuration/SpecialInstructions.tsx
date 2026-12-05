@@ -27,10 +27,11 @@ interface SpecialInstructionsProps {
   instructions: SpecialInstruction[]
   /** Named roads from the loaded network. Empty until roads are loaded. */
   roads: RoadOption[]
+  roadSource: 'city' | 'osm' | 'none'
   dispatch: Dispatch<ConfigAction>
 }
 
-export function SpecialInstructions({ instructions, roads, dispatch }: SpecialInstructionsProps) {
+export function SpecialInstructions({ instructions, roads, roadSource, dispatch }: SpecialInstructionsProps) {
   const [kind, setKind] = useState<InstructionKind>('close_road')
   const [target, setTarget] = useState('')
   const pickRoad = ROAD_KINDS.has(kind)
@@ -59,7 +60,7 @@ export function SpecialInstructions({ instructions, roads, dispatch }: SpecialIn
         </select>
         <div className="flex gap-2">
           {pickRoad ? (
-            <RoadCombobox key={`${kind}-${instructions.length}`} options={roads} value={target} onChange={setTarget} placeholder={roads.length ? 'Search roads' : 'Load roads first'} />
+            <RoadCombobox key={`${kind}-${instructions.length}`} options={roads} value={target} onChange={setTarget} placeholder={roads.length ? 'Search roads' : 'No roads yet'} />
           ) : (
             <input
               value={target}
@@ -73,8 +74,14 @@ export function SpecialInstructions({ instructions, roads, dispatch }: SpecialIn
           </button>
         </div>
       </form>
-      {pickRoad && roads.length === 0 ? (
-        <p className="mt-2 text-xs text-slate">Load the road network from the map to choose a road.</p>
+      {pickRoad ? (
+        <p className="mt-2 text-xs text-slate">
+          {roadSource === 'city'
+            ? `${roads.length.toLocaleString()} streets from City of Mississauga open data.`
+            : roadSource === 'osm'
+              ? 'City street list unavailable. Showing roads from OpenStreetMap.'
+              : 'Loading City street list. You can also load roads from the map.'}
+        </p>
       ) : null}
       {instructions.length > 0 ? (
         <ul className="mt-3 space-y-1.5">

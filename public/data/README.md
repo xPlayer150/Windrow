@@ -1,11 +1,15 @@
 # Local data
 
-Windrow reads these files at runtime. They are not committed: run
+Windrow reads these files at runtime. `miway/transit-summary.json`,
+`miway/bus-stop-assets.geojson` and the per-area `geographic/<service-area-id>.facilities.json`
+files are committed, so a clean clone builds and runs with no fetch step. Refresh them with
 
     npm run fetch-data
 
-to download them (add `gtfs`, `transitSummary`, `busStops` or `facilities` to run one step).
-The app reports any missing file and keeps working.
+(add `gtfs`, `transitSummary`, `busStops` or `facilities` to run one step; existing
+facilities files are kept, so delete one to refresh it). The raw `miway/gtfs/` folder is
+not committed: `npm run fetch-data gtfs` downloads it. The app reports any missing file
+and keeps working.
 
 ## geographic/
 

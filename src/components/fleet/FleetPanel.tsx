@@ -45,6 +45,8 @@ interface FleetPanelProps {
   /** Live simulated state while a run is active. */
   simulation: SimulationSnapshot | null
   collapsed: boolean
+  /** Full-screen tab on narrow screens. */
+  fill?: boolean
   onToggleCollapsed: () => void
   /** Builds and downloads the printable route maps (PDF). */
   onDownloadMaps: () => void
@@ -56,8 +58,8 @@ interface FleetPanelProps {
 }
 
 export function FleetPanel(props: FleetPanelProps) {
-  const { config, alerts, dispatch, plan, network, priorities, plowColors, selectedPlowId, onSelectPlow, onSelectSegment, simulation, collapsed, onToggleCollapsed, onDownloadMaps, exportingMaps, runExtras, canChangeAvailability = true } = props
-  if (collapsed) {
+  const { config, alerts, dispatch, plan, network, priorities, plowColors, selectedPlowId, onSelectPlow, onSelectSegment, simulation, collapsed, onToggleCollapsed, onDownloadMaps, exportingMaps, runExtras, canChangeAvailability = true, fill = false } = props
+  if (collapsed && !fill) {
     const critical = alerts.filter((a) => a.level === 'critical').length
     return <CollapsedRail side="right" label={critical ? `Fleet · ${critical} alert${critical > 1 ? 's' : ''}` : 'Fleet'} onToggle={onToggleCollapsed} />
   }
@@ -72,9 +74,9 @@ export function FleetPanel(props: FleetPanelProps) {
   const vehicles = new Map(simulation?.vehicles.map((v) => [v.plowId, v]) ?? [])
 
   return (
-    <aside aria-label="Fleet operations" className="flex w-[320px] shrink-0 flex-col border-l border-ice bg-white">
+    <aside aria-label="Fleet operations" className={fill ? 'flex min-h-0 w-full flex-1 flex-col bg-white' : 'flex w-[292px] shrink-0 flex-col border-l border-ice bg-white xl:w-[320px]'}>
       <div className="flex items-center justify-between border-b border-ice py-2.5 pl-2 pr-4">
-        <PanelToggle side="right" collapsed={false} label="Fleet panel" onToggle={onToggleCollapsed} />
+        {fill ? <span /> : <PanelToggle side="right" collapsed={false} label="Fleet panel" onToggle={onToggleCollapsed} />}
         <h2 className="text-[15px] font-semibold">Fleet</h2>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">

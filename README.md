@@ -43,7 +43,13 @@ Working now:
   in a clearly labelled, not-secure demo mode with sample accounts. See
   [docs/authentication.md](docs/authentication.md).
 
-Not built yet: the opening animation.
+- **Opening animation**: every time the app opens before sign-in, a plow clears a snowy street and leaves
+  a windrow (three.js, loaded in its own chunk). Skip with the button or Esc; it never plays with
+  reduced motion on. `?nointro` skips it. The truck is Kenney's CC0 Car Kit
+  garbage truck with a blade added in code; see [public/models/CREDITS.md](public/models/CREDITS.md).
+- **Works on phones and tablets**: below 1024 px the panels become Map / Setup / Fleet / Analytics tabs.
+
+Judges' walkthrough: [docs/demo-script.md](docs/demo-script.md).
 
 ## Run
 

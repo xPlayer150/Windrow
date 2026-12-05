@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import App from './App'
 import { useAuth } from './auth/authContext'
 import { navigate, safeNext, useLocation } from './auth/router'
@@ -9,6 +9,10 @@ import { LoginPage } from './auth/screens/LoginPage'
 import { RegisterPage } from './auth/screens/RegisterPage'
 import { ResetPasswordPage } from './auth/screens/ResetPasswordPage'
 import { WindrowMark } from './components/dashboard/WindrowMark'
+import { shouldPlayIntro } from './intro/introGate'
+
+// three.js is only needed for the intro, so it loads in its own chunk.
+const SnowplowIntro = lazy(() => import('./intro/SnowplowIntro'))
 
 const PUBLIC_ONLY = new Set(['/login', '/register', '/forgot-password'])
 
@@ -30,6 +34,24 @@ function Splash() {
  * /login and comes back afterwards (?next=). Signed-in users skip the sign-in screens.
  */
 export function Root(): ReactNode {
+  const { status } = useAuth()
+  const [intro, setIntro] = useState(shouldPlayIntro)
+  const endIntro = useCallback(() => setIntro(false), [])
+  // Before sign-in only: a returning, signed-in user goes straight to work.
+  const showIntro = intro && status !== 'signed_in' && status !== 'loading'
+  return (
+    <>
+      <Routes />
+      {showIntro ? (
+        <Suspense fallback={<div className="fixed inset-0 z-[2000] bg-navy-deep" />}>
+          <SnowplowIntro onDone={endIntro} />
+        </Suspense>
+      ) : null}
+    </>
+  )
+}
+
+function Routes(): ReactNode {
   const { status, profile, error, signOut } = useAuth()
   const { path, params } = useLocation()
 

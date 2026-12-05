@@ -6,6 +6,7 @@ import { TopBar } from './components/dashboard/TopBar'
 import { deriveAlerts } from './components/fleet/alerts'
 import { FleetPanel } from './components/fleet/FleetPanel'
 import { OperationsMap } from './components/map/OperationsMap'
+import type { MapView } from './components/map/MapLegend'
 import { RoadDataStatus } from './components/map/RoadDataStatus'
 import { SegmentInspector } from './components/map/SegmentInspector'
 import { getServiceArea } from './data/serviceAreas'
@@ -17,7 +18,7 @@ import { closedSegmentIds, plannedSnowRate, usePlan } from './hooks/usePlan'
 import { adjustPlowsForSnow, nearestRoadName, planPriorityMap, segmentsInArea } from './algorithms/replanning/conditions'
 import { detectIncidents, explainReplan, incidentSignature, signatureKey, type IncidentSignature } from './algorithms/replanning/incidents'
 import { replanAt } from './algorithms/replanning/replan'
-import { IncidentControls, PlanChanges } from './components/fleet/IncidentControls'
+import { IncidentControls, PlanChanges, ReplanToast } from './components/fleet/IncidentControls'
 import type { Incident } from './types/operation'
 import { useAuth } from './auth/authContext'
 import { can } from './auth/permissions'
@@ -28,6 +29,8 @@ import { plowColor } from './components/fleet/plowColors'
 import { useRoadNetwork } from './hooks/useRoadNetwork'
 import { useTransitData } from './hooks/useTransitData'
 import { useWeather } from './hooks/useWeather'
+import { useMediaQuery } from './hooks/useMediaQuery'
+import { MobileTabs, type MobileTab } from './components/dashboard/MobileTabs'
 import type { LngLat, RoadNetwork } from './types/geo'
 import type { PriorityTier } from './types/priority'
 import type { SimulationStatus } from './types/simulation'
@@ -50,7 +53,11 @@ export default function App() {
   const canIncidents = can(role, 'manage_incidents')
   const [config, dispatch] = useOperationConfig()
   const [placingDepot, setPlacingDepot] = useState(false)
-  const [collapsed, setCollapsed] = useState({ setup: false, fleet: false, analytics: false })
+  const [collapsed, setCollapsed] = useState({
+    setup: false,
+    fleet: false,
+    analytics: false,
+  })
   const togglePanel = useCallback((panel: 'setup' | 'fleet' | 'analytics') => setCollapsed((c) => ({ ...c, [panel]: !c[panel] })), [])
   const area = getServiceArea(config.serviceAreaId)
 
@@ -59,17 +66,27 @@ export default function App() {
   const transit = useTransitData()
   const cityStreets = useCityStreets(area)
   const facilitiesState = useFacilities(area)
-  const [selected, setSelected] = useState<{ areaId: string; segmentId: string } | null>(null)
-
+  const [selected, setSelected] = useState<{
+    areaId: string
+    segmentId: string
+  } | null>(null)
 
   const busStops = useMemo(() => transit.stops.filter((s) => inBBox(s.position, area.bbox)), [transit.stops, area.bbox])
   const network = roads.status === 'ready' ? roads.network : null
   // Official City street names when available; otherwise names from the loaded OSM roads.
   const roadOptions = useMemo(() => {
     if (cityStreets.status === 'ready' && cityStreets.streets.length > 0) {
-      return cityStreets.streets.map((s) => ({ name: toDisplayName(s.name), roadClass: roadTypeLabel(s.roadType) }))
+      return cityStreets.streets.map((s) => ({
+        name: toDisplayName(s.name),
+        roadClass: roadTypeLabel(s.roadType),
+      }))
     }
-    return network ? listNamedRoads(network).map((r) => ({ name: r.name, roadClass: r.roadClass })) : []
+    return network
+      ? listNamedRoads(network).map((r) => ({
+          name: r.name,
+          roadClass: r.roadClass,
+        }))
+      : []
   }, [cityStreets, network])
   const roadSource = cityStreets.status === 'ready' && cityStreets.streets.length > 0 ? 'city' : network ? 'osm' : 'none'
   const closedNames = useMemo(() => config.instructions.filter((i) => i.kind === 'close_road').map((i) => i.target), [config.instructions])
@@ -80,7 +97,10 @@ export default function App() {
   const priority = usePriorities(network, config, weather, facilities, transit.stops.length ? transit.stops : null, segmentTransit)
   // Selection resets when the area changes; derived instead of cleared in an effect.
   const selectedSegmentId = selected?.areaId === area.id && network?.segments.has(selected.segmentId) ? selected.segmentId : null
-  const selectSegment = useCallback((segmentId: string | null) => setSelected(segmentId ? { areaId: config.serviceAreaId, segmentId } : null), [config.serviceAreaId])
+  const selectSegment = useCallback(
+    (segmentId: string | null) => setSelected(segmentId ? { areaId: config.serviceAreaId, segmentId } : null),
+    [config.serviceAreaId],
+  )
   const livePlan = usePlan(network, priority.result, config, closedNames)
   // Comparison plan for the cost panel; skipped while the panel is collapsed to save the work.
   const baselinePlan = usePlan(collapsed.analytics ? null : network, priority.result, config, closedNames, 'baseline')
@@ -129,13 +149,34 @@ export default function App() {
           if (area) return segmentsInArea(network, area.center, area.radiusM)
           return inc.target ? [...closedSegmentIds(network, [inc.target])] : []
         }
-        return { plan: next, record: { atMin, incidents, explanation: explainReplan(incidents, diff, { plowLabel: label, segmentsFor }) } }
+        return {
+          plan: next,
+          record: {
+            atMin,
+            incidents,
+            explanation: explainReplan(incidents, diff, {
+              plowLabel: label,
+              segmentsFor,
+            }),
+          },
+        }
       })
     }, 800)
     return () => clearTimeout(timer)
   }, [sim.active, network, priority.result, sigKey, signature, config, closedNames, replanRun])
 
   const [placingArea, setPlacingArea] = useState(false)
+  // Below 1024 px the panels become full-screen tabs; placing something on the map jumps to the map tab.
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const [tab, setTab] = useState<MobileTab>('map')
+  const togglePlacingDepot = useCallback(() => {
+    setPlacingDepot((p) => !p)
+    setTab('map')
+  }, [])
+  const togglePlacingArea = useCallback(() => {
+    setPlacingArea((p) => !p)
+    setTab('map')
+  }, [])
   const priorityAreas = useMemo(
     () => config.instructions.flatMap((i) => (i.kind === 'focus_area' && i.area ? [{ id: i.id, label: i.target, ...i.area }] : [])),
     [config.instructions],
@@ -144,24 +185,42 @@ export default function App() {
     (center: LngLat) => {
       const road = network ? nearestRoadName(network, center) : null
       const target = road ? `area around ${road}` : `area at ${center[1].toFixed(4)}, ${center[0].toFixed(4)}`
-      dispatch({ type: 'add_instruction', instruction: { kind: 'focus_area', target, note: '', area: { center, radiusM: 400 } } })
+      dispatch({
+        type: 'add_instruction',
+        instruction: {
+          kind: 'focus_area',
+          target,
+          note: '',
+          area: { center, radiusM: 400 },
+        },
+      })
       setPlacingArea(false)
     },
     [dispatch, network],
   )
-  const simulationStatus: SimulationStatus =
-    sim.playback.status !== 'idle' ? sim.playback.status : livePlan && livePlan.routes.length > 0 ? 'ready' : 'no_plan'
+  const simulationStatus: SimulationStatus = sim.playback.status !== 'idle' ? sim.playback.status : livePlan && livePlan.routes.length > 0 ? 'ready' : 'no_plan'
   const plowColors = useMemo(() => new Map(config.plows.map((p, i) => [p.id, plowColor(i)])), [config.plows])
   const plowLabels = useMemo(() => new Map(config.plows.map((p) => [p.id, p.label])), [config.plows])
   const [selectedPlow, setSelectedPlow] = useState<string | null>(null)
   const selectedPlowId = selectedPlow && plan?.routes.some((r) => r.plowId === selectedPlow) ? selectedPlow : null
-  const selectPlow = useCallback((id: string) => setSelectedPlow((cur) => (cur === id ? null : id)), [])
+  const [mapView, setMapView] = useState<MapView>('routes')
+  // Following a plow only makes sense with routes drawn.
+  const selectPlow = useCallback((id: string) => {
+    setSelectedPlow((cur) => (cur === id ? null : id))
+    setMapView('routes')
+  }, [])
   const dataSources = dataSourceRows({
     weather,
     simulatedWeather: config.simulatedWeather.enabled,
     roads,
     facilities:
-      facilitiesState.status === 'ready' ? { status: 'ready', count: facilitiesState.facilities.length, origin: facilitiesState.origin } : facilitiesState,
+      facilitiesState.status === 'ready'
+        ? {
+            status: 'ready',
+            count: facilitiesState.facilities.length,
+            origin: facilitiesState.origin,
+          }
+        : facilitiesState,
     transit,
     matchedSegments: segmentTransit?.size ?? 0,
     simulationActive: sim.playback.status !== 'idle',
@@ -210,8 +269,118 @@ export default function App() {
     [dispatch],
   )
 
+  const fleetBadge = alerts.filter((a) => a.level === 'critical').length
+
+  const setupPanel = (fill: boolean) => (
+    <ConfigurationPanel
+      config={config}
+      dispatch={dispatch}
+      placingDepot={placingDepot}
+      onTogglePlacingDepot={togglePlacingDepot}
+      forecastFailed={weather.status === 'error'}
+      roads={roadOptions}
+      roadSource={roadSource}
+      collapsed={collapsed.setup}
+      onToggleCollapsed={() => togglePanel('setup')}
+      readOnly={!canEdit}
+      fill={fill}
+      onServiceAreaChange={handleAreaChange}
+    />
+  )
+  const fleetPanel = (fill: boolean) => (
+    <FleetPanel
+      config={config}
+      onDownloadMaps={downloadMaps}
+      exportingMaps={exporting}
+      canChangeAvailability={canIncidents}
+      runExtras={
+        sim.active && canIncidents ? (
+          <>
+            <IncidentControls config={config} dispatch={dispatch} roads={roadOptions} placingArea={placingArea} onTogglePlacingArea={togglePlacingArea} />
+            <PlanChanges history={sim.history} />
+          </>
+        ) : null
+      }
+      alerts={alerts}
+      dispatch={dispatch}
+      plan={plan}
+      network={network}
+      priorities={priority.result?.priorities ?? null}
+      plowColors={plowColors}
+      selectedPlowId={selectedPlowId}
+      onSelectPlow={selectPlow}
+      onSelectSegment={selectSegment}
+      simulation={sim.snapshot}
+      collapsed={collapsed.fleet}
+      onToggleCollapsed={() => togglePanel('fleet')}
+      fill={fill}
+    />
+  )
+  const analyticsPanel = (fill: boolean) => (
+    <AnalyticsPanel
+      weather={weather}
+      simulatedWeather={config.simulatedWeather.enabled}
+      plan={plan}
+      baselinePlan={baselinePlan}
+      simulation={sim.snapshot}
+      collapsed={collapsed.analytics}
+      onToggleCollapsed={() => togglePanel('analytics')}
+      fill={fill}
+    />
+  )
+  const mapArea = (
+    <>
+      <OperationsMap
+        area={area}
+        network={network}
+        priorities={priority.result?.priorities ?? null}
+        selectedSegmentId={selectedSegmentId}
+        onSelectSegment={selectSegment}
+        facilities={facilities ?? []}
+        facilitiesNote={
+          facilitiesState.status === 'loading'
+            ? 'Loading…'
+            : facilitiesState.status === 'error'
+              ? "Couldn't load"
+              : facilitiesState.facilities.length === 0
+                ? 'None found'
+                : null
+        }
+        tierCounts={priority.result?.tierCounts ?? null}
+        missing={priority.result?.missing ?? []}
+        depots={config.depots}
+        busStops={busStops}
+        closedRoads={closedRoads}
+        placingDepot={placingDepot || placingArea}
+        onPlaceDepot={placingArea ? placeArea : handlePlaceDepot}
+        placementHint={placingArea ? 'Click the map to prioritize roads within 400 m' : undefined}
+        priorityAreas={priorityAreas}
+        plan={plan}
+        plowColors={plowColors}
+        plowLabels={plowLabels}
+        selectedPlowId={selectedPlowId}
+        onSelectPlow={selectPlow}
+        view={mapView}
+        onViewChange={setMapView}
+        simulation={sim.snapshot}
+      />
+      <RoadDataStatus state={roads} onFetchLive={fetchLive} />
+      {sim.active ? <ReplanToast history={sim.history} /> : null}
+      {network && selectedSegmentId ? (
+        <SegmentInspector
+          key={selectedSegmentId}
+          network={network}
+          segmentId={selectedSegmentId}
+          priority={priority.result?.priorities.get(selectedSegmentId) ?? null}
+          urgencySource={priority.urgencySource}
+          onClose={() => selectSegment(null)}
+        />
+      ) : null}
+    </>
+  )
+
   return (
-    <div className="flex h-full min-w-[1100px] flex-col">
+    <div className="flex h-full flex-col">
       <TopBar
         serviceAreaId={config.serviceAreaId}
         onServiceAreaChange={handleAreaChange}
@@ -229,102 +398,24 @@ export default function App() {
         dataSources={dataSources}
         account={<UserMenu />}
       />
-      <div className="flex min-h-0 flex-1">
-        <ConfigurationPanel
-          config={config}
-          dispatch={dispatch}
-          placingDepot={placingDepot}
-          onTogglePlacingDepot={() => setPlacingDepot((p) => !p)}
-          forecastFailed={weather.status === 'error'}
-          roads={roadOptions}
-          roadSource={roadSource}
-          collapsed={collapsed.setup}
-          onToggleCollapsed={() => togglePanel('setup')}
-          readOnly={!canEdit}
-        />
-        <main className="flex min-w-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1">
-            <OperationsMap
-              area={area}
-              network={network}
-              priorities={priority.result?.priorities ?? null}
-              selectedSegmentId={selectedSegmentId}
-              onSelectSegment={selectSegment}
-              facilities={facilities ?? []}
-              facilitiesNote={
-                facilitiesState.status === 'loading'
-                  ? 'Loading…'
-                  : facilitiesState.status === 'error'
-                    ? "Couldn't load"
-                    : facilitiesState.facilities.length === 0
-                      ? 'None found'
-                      : null
-              }
-              tierCounts={priority.result?.tierCounts ?? null}
-              missing={priority.result?.missing ?? []}
-              depots={config.depots}
-              busStops={busStops}
-              closedRoads={closedRoads}
-              placingDepot={placingDepot || placingArea}
-              onPlaceDepot={placingArea ? placeArea : handlePlaceDepot}
-              placementHint={placingArea ? 'Click the map to prioritize roads within 400 m' : undefined}
-              priorityAreas={priorityAreas}
-              plan={plan}
-              plowColors={plowColors}
-              plowLabels={plowLabels}
-              selectedPlowId={selectedPlowId}
-              onSelectPlow={selectPlow}
-              simulation={sim.snapshot}
-            />
-            <RoadDataStatus state={roads} onFetchLive={fetchLive} />
-            {network && selectedSegmentId ? (
-              <SegmentInspector
-                key={selectedSegmentId}
-                network={network}
-                segmentId={selectedSegmentId}
-                priority={priority.result?.priorities.get(selectedSegmentId) ?? null}
-                urgencySource={priority.urgencySource}
-                onClose={() => selectSegment(null)}
-              />
-            ) : null}
-          </div>
-          <AnalyticsPanel
-            weather={weather}
-            simulatedWeather={config.simulatedWeather.enabled}
-            plan={plan}
-            baselinePlan={baselinePlan}
-            simulation={sim.snapshot}
-            collapsed={collapsed.analytics}
-            onToggleCollapsed={() => togglePanel('analytics')}
-          />
-        </main>
-        <FleetPanel
-          config={config}
-          onDownloadMaps={downloadMaps}
-          exportingMaps={exporting}
-          canChangeAvailability={canIncidents}
-          runExtras={
-            sim.active && canIncidents ? (
-              <>
-                <IncidentControls config={config} dispatch={dispatch} roads={roadOptions} placingArea={placingArea} onTogglePlacingArea={() => setPlacingArea((p) => !p)} />
-                <PlanChanges history={sim.history} />
-              </>
-            ) : null
-          }
-          alerts={alerts}
-          dispatch={dispatch}
-          plan={plan}
-          network={network}
-          priorities={priority.result?.priorities ?? null}
-          plowColors={plowColors}
-          selectedPlowId={selectedPlowId}
-          onSelectPlow={selectPlow}
-          onSelectSegment={selectSegment}
-          simulation={sim.snapshot}
-          collapsed={collapsed.fleet}
-          onToggleCollapsed={() => togglePanel('fleet')}
-        />
-      </div>
+      {wide ? (
+        <div className="flex min-h-0 flex-1">
+          {setupPanel(false)}
+          <main className="flex min-w-0 flex-1 flex-col">
+            <div className="relative min-h-0 flex-1">{mapArea}</div>
+            {analyticsPanel(false)}
+          </main>
+          {fleetPanel(false)}
+        </div>
+      ) : (
+        <>
+          <div className={tab === 'map' ? 'relative min-h-0 flex-1' : 'hidden'}>{mapArea}</div>
+          {tab === 'setup' ? setupPanel(true) : null}
+          {tab === 'fleet' ? fleetPanel(true) : null}
+          {tab === 'analytics' ? analyticsPanel(true) : null}
+          <MobileTabs tab={tab} onChange={setTab} fleetBadge={fleetBadge} />
+        </>
+      )}
     </div>
   )
 }

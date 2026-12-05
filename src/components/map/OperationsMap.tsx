@@ -9,7 +9,7 @@ import { FACILITY_ICONS } from './facilityIcon'
 import type { BusStop } from '../../types/transit'
 import type { StreetLines } from '../../services/geographic/cityStreets'
 import { depotIcon, sampleDepotIcon } from './depotIcon'
-import { MapLegend } from './MapLegend'
+import { MapLegend, type MapView } from './MapLegend'
 import { RouteLayer } from './RouteLayer'
 import { SimulationLayer } from './SimulationLayer'
 import type { SimulationSnapshot } from '../../algorithms/simulation/engine'
@@ -45,6 +45,9 @@ interface OperationsMapProps {
   plowColors: Map<string, string>
   plowLabels: Map<string, string>
   selectedPlowId: string | null
+  /** Colour roads by priority tier or by assigned plow. */
+  view: MapView
+  onViewChange: (view: MapView) => void
   onSelectPlow: (id: string) => void
   /** Simulated fleet state while a run is active. */
   simulation: SimulationSnapshot | null
@@ -172,6 +175,8 @@ function OperationsMapInner({
   plowLabels,
   selectedPlowId,
   onSelectPlow,
+  view,
+  onViewChange,
   simulation,
 }: OperationsMapProps) {
   const boundary = useMemo(() => area.boundary.map(([lng, lat]) => [lat, lng] as [number, number]), [area])
@@ -234,7 +239,7 @@ function OperationsMapInner({
             ))
           : null}
 
-        {visible.vehicles && network && plan ? (
+        {visible.vehicles && network && plan && view === 'routes' ? (
           <RouteLayer network={network} plan={plan} colors={plowColors} labels={plowLabels} selectedPlowId={selectedPlowId} onSelectPlow={onSelectPlow} />
         ) : null}
 
@@ -316,7 +321,15 @@ function OperationsMapInner({
         facilityCounts={facilityCounts}
         onToggleFacilityKind={toggleFacilityKind}
       />
-      <MapLegend tierCounts={tierCounts} missing={missing} roadGroups={visible.roads ? roadGroups : null} onToggleRoadGroup={toggleRoadGroup} showRouteKey={visible.vehicles && !!plan?.routes.length} />
+      <MapLegend
+        tierCounts={tierCounts}
+        missing={missing}
+        roadGroups={visible.roads ? roadGroups : null}
+        onToggleRoadGroup={toggleRoadGroup}
+        hasRoutes={visible.vehicles && !!plan?.routes.length}
+        view={view}
+        onViewChange={onViewChange}
+      />
 
       {placingDepot ? (
         <div className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-md bg-navy px-3 py-1.5 text-sm text-white shadow">

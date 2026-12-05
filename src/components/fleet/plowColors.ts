@@ -4,7 +4,7 @@
  * closed-road red). Larger fleets get extra hues spread by the golden angle,
  * skipping the hue bands the map already uses.
  */
-const PALETTE = ['#2563eb', '#d946ef', '#06b6d4', '#84cc16', '#7c3aed', '#ec4899', '#0f172a', '#14b8a6']
+const PALETTE = ['#2563eb', '#7c3aed', '#0891b2', '#334155', '#c026d3', '#65a30d', '#1e40af', '#db2777']
 
 /** Hue bands (degrees) taken by map colours: reds/oranges/yellows, cleared green, low-tier steel blue. */
 const RESERVED: [number, number][] = [

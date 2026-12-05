@@ -45,10 +45,10 @@ function SubList({ disabled, children }: { disabled: boolean; children: ReactNod
 /** Map style, layer visibility, and which road tiers and places to highlight. */
 export function LayerPanel(props: LayerPanelProps) {
   const { basemap, onBasemapChange, visible, onToggle, empty } = props
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
 
   return (
-    <div className="absolute right-3 top-3 z-[500] flex max-h-[calc(100%-1.5rem)] w-60 flex-col rounded-md border border-ice bg-white/95 text-xs text-navy shadow-sm">
+    <div className={`absolute right-3 top-3 z-[500] flex max-h-[calc(100%-1.5rem)] flex-col ${open ? 'w-60' : ''} rounded-md border border-ice bg-white/95 text-xs text-navy shadow-sm`}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -56,7 +56,7 @@ export function LayerPanel(props: LayerPanelProps) {
         className="flex w-full shrink-0 items-center gap-2 px-3 py-2 font-semibold"
       >
         <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-        Map layers
+        <span className={open ? '' : 'sr-only sm:not-sr-only'}>Map layers</span>
         <ChevronDown className={`ml-auto h-3.5 w-3.5 text-slate transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
       </button>
 

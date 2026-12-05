@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { plowColor } from '../fleet/plowColors'
 import { CRITERION_LABELS } from '../../algorithms/priority/weights'
 import type { PriorityCriterion, PriorityTier } from '../../types/priority'
 import type { RoadGroup } from './highlight'
@@ -14,7 +15,14 @@ function Line({ color, dashed = false, thin = false }: { color: string; dashed?:
 }
 
 const TIERS: PriorityTier[] = ['critical', 'high', 'medium', 'low']
-const TIER_LABEL: Record<PriorityTier, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' }
+const TIER_LABEL: Record<PriorityTier, string> = {
+  critical: 'Critical',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
+}
+
+export type MapView = 'priority' | 'routes'
 
 interface MapLegendProps {
   tierCounts: Record<PriorityTier, number> | null
@@ -22,14 +30,21 @@ interface MapLegendProps {
   /** Which road groups are drawn; null while the road layer is off. */
   roadGroups: Record<RoadGroup, boolean> | null
   onToggleRoadGroup: (id: RoadGroup) => void
-  /** Adds the plow route key once a plan exists. */
-  showRouteKey: boolean
+  /** True once a plan with routes exists; enables the view switch. */
+  hasRoutes: boolean
+  view: MapView
+  onViewChange: (view: MapView) => void
 }
 
-/** Key for road colours, with live counts per tier. Tier rows double as show/hide toggles. */
-export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup, showRouteKey }: MapLegendProps) {
-  const [open, setOpen] = useState(true)
+/**
+ * Map key and view switch. "Priority" colours every road by its tier (tier rows double as
+ * show/hide toggles); "Plow routes" colours roads by the plow assigned to clear them.
+ */
+export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup, hasRoutes, view, onViewChange }: MapLegendProps) {
+  // Start folded on phones, where the key would cover most of the map.
+  const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640)
   const noData = missing.filter((c) => c !== 'pedestrian')
+  const showing: MapView = hasRoutes ? view : 'priority'
 
   const groupRow = (id: RoadGroup, label: string, line: ReactNode, count?: number) => {
     const on = roadGroups?.[id] ?? true
@@ -45,52 +60,91 @@ export function MapLegend({ tierCounts, missing, roadGroups, onToggleRoadGroup, 
         >
           {line}
           {label}
-          {count !== undefined ? <span className="ml-auto tabular-nums text-steel">{count.toLocaleString()}</span> : null}
+          {count !== undefined ? <span className="ml-auto pl-2 tabular-nums text-steel">{count.toLocaleString()}</span> : null}
         </button>
       </li>
     )
   }
+  const keyRow = (line: ReactNode, label: string) => (
+    <li className="flex items-center gap-2 whitespace-nowrap px-1 py-0.5">
+      {line}
+      {label}
+    </li>
+  )
+  const tab = (id: MapView, label: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={showing === id}
+      onClick={() => {
+        onViewChange(id)
+        setOpen(true)
+      }}
+      className={`h-7 rounded px-2.5 font-semibold ${showing === id ? 'bg-navy text-white' : 'text-slate hover:bg-frost hover:text-navy'}`}
+    >
+      {label}
+    </button>
+  )
 
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-[500] rounded-md border border-ice bg-white/95 text-xs text-navy shadow-sm">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2 font-semibold">
-        Road priority
-        <ChevronDown className={`ml-auto h-3.5 w-3.5 text-slate transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
-      </button>
+    <div className="pointer-events-auto absolute bottom-3 left-3 z-[500] w-[15.5rem] rounded-md border border-ice bg-white/95 text-xs text-navy shadow-sm">
+      <div className="flex items-center gap-1 p-1.5">
+        {hasRoutes ? (
+          <div role="tablist" aria-label="Map colours" className="flex gap-0.5">
+            {tab('priority', 'Priority')}
+            {tab('routes', 'Plow routes')}
+          </div>
+        ) : (
+          <span className="px-1.5 font-semibold">Road priority</span>
+        )}
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-label={open ? 'Hide map key' : 'Show map key'}
+          className="ml-auto rounded p-1 text-slate hover:bg-frost hover:text-navy"
+        >
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? '' : 'rotate-180'}`} aria-hidden="true" />
+        </button>
+      </div>
       {open ? (
         <div className="border-t border-ice px-2 pb-2.5 pt-1.5">
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5">
-            {TIERS.map((t) => groupRow(t, TIER_LABEL[t], <Line color={PRIORITY_COLORS[t]} />, tierCounts?.[t]))}
-            {groupRow('unscored', 'Not plowed by City', <Line color={MAP_COLORS.unscored} thin />)}
-            <li className="flex items-center gap-2 whitespace-nowrap px-1 py-0.5">
-              <Line color={MAP_COLORS.blocked} dashed />
-              Closed
-            </li>
-            <li className="flex items-center gap-2 whitespace-nowrap px-1 py-0.5">
-              <Line color={MAP_COLORS.cleared} />
-              Cleared
-            </li>
-            {showRouteKey ? (
-              <>
-                <li className="flex items-center gap-2 whitespace-nowrap px-1 py-0.5">
-                  <Line color="#2563eb" />
-                  <Line color="#d946ef" />
-                  Plow clearing (one colour per plow)
-                </li>
-                <li className="flex items-center gap-2 whitespace-nowrap px-1 py-0.5">
-                  <Line color="#2563eb" dashed thin />
-                  Plow travel only
-                </li>
-              </>
-            ) : null}
-          </ul>
-          {tierCounts ? (
-            <p className="mt-2 max-w-[17rem] border-t border-ice px-1 pt-1.5 text-slate">
-              Click a tier to show or hide it. Click a road to see its score.
-              {noData.length ? ` No data yet for ${noData.map((c) => CRITERION_LABELS[c].toLowerCase()).join(', ')}.` : ''}
-              {missing.includes('pedestrian') ? ' Pedestrian access uses a neutral default.' : ' Pedestrian access is estimated from bus stops.'}
-            </p>
-          ) : null}
+          {showing === 'priority' ? (
+            <>
+              <ul className="grid grid-cols-2 gap-x-2 gap-y-0.5">
+                {TIERS.map((t) => groupRow(t, TIER_LABEL[t], <Line color={PRIORITY_COLORS[t]} />, tierCounts?.[t]))}
+              </ul>
+              <ul className="space-y-0.5">
+                {groupRow('unscored', 'Not plowed by City', <Line color={MAP_COLORS.unscored} thin />)}
+                {keyRow(<Line color={MAP_COLORS.blocked} dashed />, 'Closed')}
+                {keyRow(<Line color={MAP_COLORS.cleared} />, 'Cleared')}
+              </ul>
+              {tierCounts ? (
+                <p className="mt-1.5 border-t border-ice px-1 pt-1.5 leading-snug text-slate">
+                  Click a road to see why it scored that way.
+                  {noData.length ? ` No data yet for ${noData.map((c) => CRITERION_LABELS[c].toLowerCase()).join(', ')}.` : ''}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <ul className="space-y-0.5">
+                {keyRow(
+                  <span className="flex gap-0.5">
+                    <Line color={plowColor(0)} />
+                    <Line color={plowColor(1)} />
+                  </span>,
+                  'Clearing, one colour per plow',
+                )}
+                {keyRow(<Line color={plowColor(0)} dashed thin />, 'Travel only, blade up')}
+                {keyRow(<Line color={MAP_COLORS.cleared} />, 'Cleared in the simulation')}
+                {keyRow(<Line color={MAP_COLORS.blocked} dashed />, 'Closed')}
+              </ul>
+              <p className="mt-1.5 border-t border-ice px-1 pt-1.5 leading-snug text-slate">
+                Click a route to follow that plow. Switch to Priority to inspect a road.
+              </p>
+            </>
+          )}
         </div>
       ) : null}
     </div>

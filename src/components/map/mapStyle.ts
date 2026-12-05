@@ -20,8 +20,19 @@ export const MAP_COLORS = {
   busStop: '#0e7490',
 } as const
 
+/** CARTO basemaps key from .env (VITE_CARTO_BASEMAPS_KEY). Optional. */
+const CARTO_KEY: string | undefined = import.meta.env.VITE_CARTO_BASEMAPS_KEY?.trim() || undefined
+
+const ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+
+/**
+ * CARTO Positron raster tiles. With a key, tiles come from the keyed
+ * endpoint; without one, Windrow falls back to the public CDN.
+ */
 export const BASEMAP = {
-  url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-  attribution:
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  url: CARTO_KEY
+    ? `https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_KEY)}`
+    : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+  attribution: ATTRIBUTION,
 }

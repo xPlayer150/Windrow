@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { SERVICE_AREAS } from '../../data/serviceAreas'
+import { ServiceAreaOptions } from '../common/ServiceAreaOptions'
 import type { Dispatch } from 'react'
 import { CollapsedRail, PanelToggle } from '../common/PanelToggle'
 import type { ConfigAction } from '../../hooks/useOperationConfig'
@@ -67,11 +67,7 @@ function ConfigurationPanelInner({
                 onChange={(e) => onServiceAreaChange(e.target.value)}
                 className="h-9 rounded-md border border-ice bg-white px-2 text-sm font-normal"
               >
-                {SERVICE_AREAS.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}, {a.municipality}
-                  </option>
-                ))}
+                <ServiceAreaOptions />
               </select>
             </label>
           </div>

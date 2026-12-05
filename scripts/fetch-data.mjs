@@ -6,7 +6,8 @@
  *
  *   MiWay GTFS        https://www.miapp.ca/GTFS/google_transit.zip
  *   MiWay bus stops   City of Mississauga ArcGIS, MiWay_Asset_Information layer 0
- *   Facilities        OpenStreetMap via Overpass (ODbL, © OpenStreetMap contributors)
+ *   Facilities        OpenStreetMap via Overpass (ODbL, © OpenStreetMap contributors),
+ *                     one file per service area; existing files are kept (delete one to refresh it)
  *
  * After the GTFS download, `transitSummary` condenses the feed into
  * public/data/miway/transit-summary.json (routes, shapes, stops, trip counts) using
@@ -26,9 +27,18 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const out = (...p) => join(root, 'public', 'data', ...p)
 const UA = { 'User-Agent': 'windrow-data-fetch/1.0' }
 
-const AREAS = {
-  'mississauga-city-centre': [-79.668, 43.575, -79.618, 43.605],
-  'mississauga-port-credit': [-79.6, 43.545, -79.57, 43.565],
+/** Bounding box of every service area (City of Mississauga Character Areas, from `npm run fetch-areas`). */
+function loadAreas() {
+  const file = join(root, 'src', 'data', 'mississaugaCharacterAreas.json')
+  const { areas } = JSON.parse(readFileSync(file, 'utf8'))
+  return Object.fromEntries(
+    areas.map((a) => {
+      const pts = a.rings.flat()
+      const lngs = pts.map((p) => p[0])
+      const lats = pts.map((p) => p[1])
+      return [a.id, [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)]]
+    }),
+  )
 }
 
 const OVERPASS = [
@@ -115,7 +125,10 @@ out center tags;`
 
 async function facilities() {
   mkdirSync(out('geographic'), { recursive: true })
-  for (const [id, bbox] of Object.entries(AREAS)) {
+  for (const [id, bbox] of Object.entries(loadAreas())) {
+    if (existsSync(out('geographic', `${id}.facilities.json`))) continue
+    // Be polite to the shared Overpass servers between areas.
+    await new Promise((r) => setTimeout(r, 1500))
     let saved = false
     for (const url of OVERPASS) {
       try {

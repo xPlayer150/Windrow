@@ -37,6 +37,7 @@ import type { PriorityCriterion, PriorityTier } from './types/priority'
 import type { SimulationStatus } from './types/simulation'
 import { roadTypeLabel, toDisplayName } from './services/geographic/cityStreets'
 import { inBBox } from './utils/geo'
+import { inRings } from './utils/polygon'
 import { matchRoutesToSegments } from './algorithms/transit/matchRoutes'
 
 const ROAD_CREDIT: Record<RoadNetwork['source'], string> = {
@@ -78,7 +79,7 @@ export default function App() {
     segmentId: string
   } | null>(null)
 
-  const busStops = useMemo(() => transit.stops.filter((s) => inBBox(s.position, area.bbox)), [transit.stops, area.bbox])
+  const busStops = useMemo(() => transit.stops.filter((s) => inBBox(s.position, area.bbox) && inRings(s.position, area.rings)), [transit.stops, area])
   const network = roads.status === 'ready' ? roads.network : null
   // Official City street names when available; otherwise names from the loaded OSM roads.
   const roadOptions = useMemo(() => {

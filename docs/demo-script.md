@@ -16,7 +16,7 @@ Then sign in as the admin.
 
 ## 2. The problem on one screen (40 s)
 
-- Point at the map: City of Mississauga street centrelines for City Centre, a live Open-Meteo forecast
+- Point at the map: City of Mississauga street centrelines for the Downtown Core (pick any Mississauga neighbourhood from the top bar), a live Open-Meteo forecast
   in the top bar, MiWay bus stops and nearby hospitals, schools and fire stations.
 - Click **Priority** under the map. Roads turn wine, orange, yellow and blue by priority tier.
 - Click a wine (critical) road. The inspector shows *why*: distance to a hospital, bus routes on it,

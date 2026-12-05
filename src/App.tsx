@@ -15,7 +15,7 @@ import { useTransitData } from './hooks/useTransitData'
 import { useWeather } from './hooks/useWeather'
 import type { LngLat } from './types/geo'
 import type { SimulationStatus } from './types/simulation'
-import { toDisplayName } from './services/geographic/cityStreets'
+import { roadTypeLabel, toDisplayName } from './services/geographic/cityStreets'
 import { inBBox } from './utils/geo'
 
 export default function App() {
@@ -36,7 +36,7 @@ export default function App() {
   // Official City street names when available; otherwise names from the loaded OSM roads.
   const roadOptions = useMemo(() => {
     if (cityStreets.status === 'ready' && cityStreets.streets.length > 0) {
-      return cityStreets.streets.map((s) => ({ name: toDisplayName(s.name), roadClass: s.roadType ?? 'City street' }))
+      return cityStreets.streets.map((s) => ({ name: toDisplayName(s.name), roadClass: roadTypeLabel(s.roadType) }))
     }
     return network ? listNamedRoads(network).map((r) => ({ name: r.name, roadClass: r.roadClass })) : []
   }, [cityStreets, network])

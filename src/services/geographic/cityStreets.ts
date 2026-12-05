@@ -57,6 +57,21 @@ export async function fetchCityStreets(bbox: BBox, signal?: AbortSignal): Promis
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** City Road Type codes. Unlisted codes are shown as published. */
+const ROAD_TYPE_LABELS: Record<string, string> = {
+  HWY: 'Highway',
+  ART: 'Arterial',
+  MJRCOL: 'Major collector',
+  MNRCOL: 'Minor collector',
+  LOCAL: 'Local',
+  RAMP: 'Ramp',
+}
+
+export function roadTypeLabel(code: string | null): string {
+  if (!code) return 'City street'
+  return ROAD_TYPE_LABELS[code.toUpperCase()] ?? code
+}
+
 /** "HURONTARIO ST" to "Hurontario St", for display next to OSM names. */
 export function toDisplayName(name: string): string {
   return name.toLowerCase().replace(/(^|[\s\-'(/])([a-z])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase())

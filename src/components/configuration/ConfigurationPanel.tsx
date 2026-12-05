@@ -48,7 +48,7 @@ function ConfigurationPanelInner({
   return (
     <aside
       aria-label="Operation setup"
-      className={fill ? 'flex min-h-0 w-full flex-1 flex-col bg-white' : 'flex w-[272px] shrink-0 flex-col border-r border-ice bg-white xl:w-[300px]'}
+      className={fill ? 'flex min-h-0 w-full flex-1 flex-col bg-white' : 'flex w-[256px] shrink-0 flex-col border-r border-ice bg-white xl:w-[280px]'}
     >
       <div className="flex items-center justify-between border-b border-ice py-2.5 pl-4 pr-2">
         <h1 className="text-[15px] font-semibold">Operation setup</h1>
@@ -56,7 +56,7 @@ function ConfigurationPanelInner({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {readOnly ? (
-          <p className="border-b border-ice bg-frost px-4 py-2.5 text-[13px] text-slate">View only. Your role can see the setup but not change it.</p>
+          <p className="border-b border-ice bg-frost px-4 py-2.5 text-[13px] text-slate">View only. Your role can't change the setup.</p>
         ) : null}
         {fill && onServiceAreaChange ? (
           <div className="border-b border-ice px-4 py-4 sm:hidden">

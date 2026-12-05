@@ -14,7 +14,12 @@ const FIELDS: { key: keyof Omit<SimulatedWeather, 'enabled'>; label: string; uni
 /** Manual storm conditions. Used for demos and as the fallback when the forecast fails. */
 export function SimulatedWeatherControls({ value, forecastFailed, dispatch }: { value: SimulatedWeather; forecastFailed: boolean; dispatch: Dispatch<ConfigAction> }) {
   return (
-    <Section title="Storm conditions" aside={value.enabled ? <SourceTag kind="simulated" /> : <SourceTag kind="live" label="Forecast" />}>
+    <Section
+      title="Storm conditions"
+      aside={value.enabled ? <SourceTag kind="simulated" /> : <SourceTag kind="live" label="Forecast" />}
+      collapsible
+      defaultOpen={value.enabled || forecastFailed}
+    >
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -22,10 +27,10 @@ export function SimulatedWeatherControls({ value, forecastFailed, dispatch }: { 
           onChange={(e) => dispatch({ type: 'set_simulated_weather', patch: { enabled: e.target.checked } })}
           className="h-4 w-4 accent-signal"
         />
-        Use simulated conditions instead of the forecast
+        Use simulated conditions
       </label>
       {forecastFailed && !value.enabled ? (
-        <p className="mt-2 text-xs text-amber-800">The forecast did not load. Turn this on to plan with manual conditions.</p>
+        <p className="mt-2 text-xs text-amber-800">Forecast unavailable. Turn this on to plan with manual conditions.</p>
       ) : null}
       {value.enabled ? (
         <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">

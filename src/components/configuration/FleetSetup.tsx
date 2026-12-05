@@ -16,7 +16,7 @@ export function FleetSetup({ plowCount, availableCount, dispatch }: { plowCount:
           disabled={plowCount <= MIN_PLOWS}
           aria-label="Remove a snowplow"
         >
-          <Minus className="h-4 w-4" />
+          <Minus className="h-4 w-4" aria-hidden="true" />
         </button>
         <output className="w-8 text-center text-lg font-semibold tabular-nums">{plowCount}</output>
         <button
@@ -26,7 +26,7 @@ export function FleetSetup({ plowCount, availableCount, dispatch }: { plowCount:
           disabled={plowCount >= MAX_PLOWS}
           aria-label="Add a snowplow"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4" aria-hidden="true" />
         </button>
         <span className="text-sm text-slate">snowplows</span>
       </div>
